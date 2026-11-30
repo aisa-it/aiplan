@@ -170,7 +170,11 @@ func (m *Aiplan) Publish(
 		WithRegistryAuth("ghcr.io", registryUser, registrySecret)
 
 	refGitlab, err := registry.
-		Publish(ctx, "ghcr.io/"+imageName, dagger.ContainerPublishOpts{PlatformVariants: images})
+		Publish(ctx, "ghcr.io/"+imageName, dagger.ContainerPublishOpts{
+			PlatformVariants: images,
+			// gzip for every layer: clients without zstd support fail with "invalid tar header"
+			ForcedCompression: dagger.ImageLayerCompressionGzip,
+		})
 	if err != nil {
 		return refGitlab, err
 	}
