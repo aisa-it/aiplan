@@ -137,6 +137,10 @@ func (s *Services) AddAdminServices(g *echo.Group) {
 	usersGroup.DELETE(":userId/", s.deleteUser)
 	usersGroup.GET(":userId/feedback/", s.getUserFeedback)
 
+	usersGroup.GET(":userId/rewards/", s.getUserRewards)
+	usersGroup.POST(":userId/rewards/", s.createUserReward)
+	usersGroup.DELETE(":userId/rewards/:rewardId/", s.deleteUserReward)
+
 	usersGroup.GET(":userId/workspaces/", s.geWorkspaceListByUser)
 	usersGroup.GET(":userId/workspaces/:workspaceId/", s.getProjectListByUser)
 

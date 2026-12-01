@@ -56,6 +56,7 @@ type UserUpdateRequest struct {
 
 func (s *Services) AddUserServices(g *echo.Group) {
 	g.GET("users/:userId/", s.getUser)
+	g.GET("users/:userId/rewards/", s.getUserRewardList)
 
 	g.GET("users/me/", s.getCurrentUser)
 	g.PATCH("users/me/", s.updateCurrentUser)
@@ -155,7 +156,7 @@ func (s *Services) getUser(c echo.Context) error {
 	userId := c.Param("userId")
 
 	var user dao.User
-	if err := s.DB(c).Where("id = ? or email = ?", userId, userId).First(&user).Error; err != nil {
+	if err := s.DB(c).Scopes(dao.PreloadRewards).Where("id = ? or email = ?", userId, userId).First(&user).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return EErrorDefined(c, apierrors.ErrUserNotFound)
 		}
@@ -187,8 +188,14 @@ func (s *Services) getCurrentUser(c echo.Context) error {
 		return EErrorDefined(c, apierrors.ErrGeneric)
 	}
 
+	var rewards []dao.Reward
+	if err := s.DB(c).Where("user_id = ?", user.ID).Order("created_at").Find(&rewards).Error; err != nil {
+		return EErrorDefined(c, apierrors.ErrGeneric)
+	}
+
 	userMe := user.ToDTO()
 	userMe.NotificationCount = count
+	userMe.Rewards = utils.SliceToSlice(&rewards, func(r *dao.Reward) dto.Reward { return *r.ToDTO() })
 
 	return c.JSON(http.StatusOK, userMe)
 }

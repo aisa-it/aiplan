@@ -94,6 +94,9 @@ type User struct {
 	LastWorkspace *Workspace `json:"-" gorm:"foreignKey:LastWorkspaceId" extensions:"x-nullable"`
 
 	SearchFilters []SearchFilter `json:"-" gorm:"constraint:OnDelete:CASCADE;many2many:user_search_filters"`
+
+	// Подгружается только явным Preload: пользователей читают в десятках списков.
+	Rewards []Reward `json:"-" gorm:"foreignKey:UserId;constraint:OnDelete:CASCADE"`
 }
 
 func (u User) GetId() uuid.UUID {
@@ -130,6 +133,8 @@ func (u *User) ToLightDTO() *dto.UserLight {
 		IsOnboarded:   u.IsOnboarded,
 		IsBot:         u.IsBot,
 		IsIntegration: u.IsIntegration,
+
+		Rewards: utils.SliceToSlice(&u.Rewards, func(r *Reward) dto.Reward { return *r.ToDTO() }),
 	}
 
 	if u.BlockedUntil.Valid {
@@ -257,6 +262,44 @@ func (u *User) IsNotify(typeMsg string) bool {
 
 func (User) TableName() string {
 	return "users"
+}
+
+// Reward — награда (бейдж), выданная пользователю.
+type Reward struct {
+	ID        uuid.UUID `json:"id" gorm:"column:id;primaryKey;type:uuid"`
+	CreatedAt time.Time `json:"created_at" gorm:"<-:create"`
+
+	UserId uuid.UUID `json:"user_id" gorm:"type:uuid;index"`
+	Title  string    `json:"title"`
+	Icon   string    `json:"icon"`
+}
+
+func (Reward) TableName() string { return "rewards" }
+
+func (r *Reward) BeforeCreate(tx *gorm.DB) error {
+	if r.ID == uuid.Nil {
+		r.ID = GenUUID()
+	}
+	return nil
+}
+
+func (r *Reward) ToDTO() *dto.Reward {
+	if r == nil {
+		return nil
+	}
+	return &dto.Reward{
+		ID:        r.ID,
+		Title:     r.Title,
+		Icon:      r.Icon,
+		CreatedAt: r.CreatedAt,
+	}
+}
+
+// PreloadRewards подгружает награды пользователя в порядке выдачи.
+func PreloadRewards(db *gorm.DB) *gorm.DB {
+	return db.Preload("Rewards", func(tx *gorm.DB) *gorm.DB {
+		return tx.Order("rewards.created_at")
+	})
 }
 
 type UserFeedback struct {

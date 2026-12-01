@@ -327,6 +327,8 @@ var (
 	ErrEmailVerify              = DefinedError{Code: 6016, StatusCode: http.StatusBadRequest, Err: "invalid or expired code", RuErr: "Неверный или просроченный код"}
 	ErrSearchFilterNotFound     = DefinedError{Code: 6017, StatusCode: http.StatusNotFound, Err: "search filter not found", RuErr: "Фильтр не найден"}
 	ErrResetPasswordForbidden   = DefinedError{Code: 6018, StatusCode: http.StatusForbidden, Err: "password reset forbidden in this environment", RuErr: "Сброс пароля недоступен в данном окружении"}
+	ErrRewardBadRequest         = DefinedError{Code: 6019, StatusCode: http.StatusBadRequest, Err: "reward requires a title up to 100 characters and an emoji icon", RuErr: "Укажите название награды до 100 символов и значок-эмодзи"}
+	ErrRewardNotFound           = DefinedError{Code: 6020, StatusCode: http.StatusNotFound, Err: "reward not found", RuErr: "Награда не найдена"}
 
 	// 7*** - integration errors
 	ErrInvalidEventType      = DefinedError{Code: 7001, StatusCode: http.StatusBadRequest, Err: "invalid event type", RuErr: "Указан неверный тип события"}

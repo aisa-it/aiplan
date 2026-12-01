@@ -40,6 +40,17 @@ type UserLight struct {
 	IsOnboarded   bool       `json:"is_onboarded"`
 	IsBot         bool       `json:"is_bot"`
 	IsIntegration bool       `json:"is_integration"`
+
+	// Заполняется только там, где награды подгружены явно.
+	Rewards []Reward `json:"rewards,omitempty"`
+}
+
+// Reward — награда (бейдж) пользователя.
+type Reward struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	Icon      string    `json:"icon"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (u *UserLight) GetName() string {
@@ -79,6 +90,11 @@ func (u *UserLight) Hash() []byte {
 	fmt.Fprintf(h, "%t", u.IsOnboarded)
 	fmt.Fprintf(h, "%t", u.IsBot)
 	fmt.Fprintf(h, "%t", u.IsIntegration)
+	for _, r := range u.Rewards {
+		io.WriteString(h, r.ID.String())
+		io.WriteString(h, r.Title)
+		io.WriteString(h, r.Icon)
+	}
 	return h.Sum(nil)
 }
 
