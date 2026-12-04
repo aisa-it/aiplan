@@ -72,6 +72,10 @@ func (s *Services) AddDocServices(g *echo.Group) {
 	s.docRoute(docGroup, http.MethodDelete, "/doc-attachments/:attachmentId/", engine.ActionDocAttachmentDel, s.deleteDocAttachment)
 
 	s.docRoute(docGroup, http.MethodGet, "/activities/", engine.ActionDocActivity, s.getDocActivityList)
+
+	// Запасной роут: комментарий по адресу документа с неэкранированными «/».
+	s.route(workspaceGroup, http.MethodGet, "/doc/*", engine.ActionDocCommentView, s.getDocComment,
+		rawDocCommentParams, s.permissionMiddleware(apierrors.ErrDocForbidden))
 }
 
 // getRootDocList godoc

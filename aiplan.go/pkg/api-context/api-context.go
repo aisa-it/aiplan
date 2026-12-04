@@ -647,7 +647,10 @@ func (a *APIContext) fetchDoc(fetchOptions *DocFetchOptions) {
 		a.error = apierrors.ErrDocNotFound
 		return
 	}
-	var byRef func(*gorm.DB) *gorm.DB
+	// byComment — запасной поиск для адреса по слагу: слаг меняется при
+	// переименовании и переносе документа, а id комментария в сохранённой
+	// ссылке остаётся верным и однозначно указывает на документ.
+	var byRef, byComment func(*gorm.DB) *gorm.DB
 	if id, err := uuid.FromString(docRef); err == nil {
 		byRef = func(q *gorm.DB) *gorm.DB { return q.Where("docs.id = ?", id) }
 	} else {
@@ -657,6 +660,12 @@ func (a *APIContext) fetchDoc(fetchOptions *DocFetchOptions) {
 			return
 		}
 		byRef = func(q *gorm.DB) *gorm.DB { return q.Where("docs.slug = ?", strings.Trim(slug, "/")) }
+		if commentId, err := uuid.FromString(a.Param("commentId")); err == nil {
+			byComment = func(q *gorm.DB) *gorm.DB {
+				return q.Where("docs.id = (?)", a.db.Session(&gorm.Session{}).
+					Model(&dao.DocComment{}).Select("doc_id").Where("id = ?", commentId))
+			}
+		}
 	}
 
 	query := fetchOptions.query.
@@ -672,9 +681,16 @@ func (a *APIContext) fetchDoc(fetchOptions *DocFetchOptions) {
 			workspaceMember.Role, workspaceMember.Role, workspaceMember.MemberId, workspaceMember.MemberId)
 	}
 
+	// Права и пространство проверяются одинаково при обоих способах поиска.
+	query = query.Where("docs.workspace_id = ?", workspace.ID)
+
 	var doc dao.Doc
-	if err := byRef(query.Where("docs.workspace_id = ?", workspace.ID)).
-		First(&doc).Error; err != nil {
+	err := byRef(query.Session(&gorm.Session{})).First(&doc).Error
+	if err == gorm.ErrRecordNotFound && byComment != nil {
+		doc = dao.Doc{}
+		err = byComment(query.Session(&gorm.Session{})).First(&doc).Error
+	}
+	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			a.error = apierrors.ErrDocNotFound
 			return

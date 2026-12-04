@@ -86,7 +86,7 @@ func routeArea(path string) string {
 		return "project"
 	case strings.Contains(path, "/sprints/:sprintId"):
 		return "sprint"
-	case strings.Contains(path, "/doc/:docId"):
+	case strings.Contains(path, "/doc/:docId"), strings.HasSuffix(path, "/doc/*"):
 		return "doc"
 	case strings.Contains(path, "/forms/:formSlug"):
 		return "form"
