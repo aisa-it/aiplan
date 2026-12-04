@@ -538,6 +538,31 @@ func (s *Services) getWorkspaceSummary(c echo.Context) error {
 		etag += "-" + hex.EncodeToString(h.Sum(nil))
 	}
 
+	// Избранное — персональное, в общий кэш сводки не входит: досчитываем для пользователя
+	// и подмешиваем в ETag, иначе добавление/удаление из избранного отдавало бы 304.
+	var favorites map[uuid.UUID]struct{}
+	if len(workspaceSummary.Projects) > 0 {
+		var favoriteIds []uuid.UUID
+		if err := s.DB(c).
+			Model(&dao.ProjectFavorites{}).
+			Where("workspace_id = ?", workspaceMember.WorkspaceId).
+			Where("user_id = ?", user.ID).
+			Order("project_id").
+			Pluck("project_id", &favoriteIds).Error; err != nil {
+			return EError(c, err)
+		}
+
+		if len(favoriteIds) > 0 {
+			favorites = make(map[uuid.UUID]struct{}, len(favoriteIds))
+			h := sha256.New()
+			for _, id := range favoriteIds {
+				favorites[id] = struct{}{}
+				h.Write(id.Bytes())
+			}
+			etag += "-f" + hex.EncodeToString(h.Sum(nil))
+		}
+	}
+
 	if c.Request().Header.Get("If-None-Match") == etag {
 		return c.NoContent(http.StatusNotModified)
 	}
@@ -561,6 +586,15 @@ func (s *Services) getWorkspaceSummary(c echo.Context) error {
 			}
 		}
 		workspaceSummary.Projects = filteredProjects
+	}
+
+	if favorites != nil {
+		// Копия: срез проектов общий с кэшем, править его элементы на месте нельзя.
+		projects := slices.Clone(workspaceSummary.Projects)
+		for i := range projects {
+			_, projects[i].IsFavorite = favorites[projects[i].ID]
+		}
+		workspaceSummary.Projects = projects
 	}
 
 	return c.JSON(http.StatusOK, workspaceSummary)
@@ -680,7 +714,7 @@ func (s *Services) getWorkspaceMemberList(c echo.Context) error {
 		limit = -limit
 	}
 
-	if offset > limit || offset < 0 {
+	if offset < 0 {
 		offset = 0
 	}
 
@@ -752,7 +786,9 @@ func (s *Services) getWorkspaceMemberList(c echo.Context) error {
 		cache.WorkspaceMembersCache.Store(workspace.ID, res.Result.([]dto.WorkspaceMemberLight))
 	}
 
-	res.Result = res.Result.([]dto.WorkspaceMemberLight)[max(offset, 0):min(offset+limit, len(members))]
+	res.Offset = offset
+	res.Limit = limit
+	res.Result = cache.PageWorkspaceMembers(res.Result.([]dto.WorkspaceMemberLight), offset, limit)
 
 	return c.JSON(http.StatusOK, res)
 }

@@ -141,5 +141,13 @@ func SortWorkspaceMembers(members []dto.WorkspaceMemberLight, offset, limit int,
 
 		return res
 	})
-	return members[max(offset, 0):min(offset+limit, len(members))]
+	return PageWorkspaceMembers(members, offset, limit)
+}
+
+// PageWorkspaceMembers вырезает страницу списка. Смещение за концом списка даёт
+// пустую страницу, а не ошибку: так клиент понимает, что участники закончились.
+func PageWorkspaceMembers(members []dto.WorkspaceMemberLight, offset, limit int) []dto.WorkspaceMemberLight {
+	start := min(max(offset, 0), len(members))
+	end := min(start+max(limit, 0), len(members))
+	return members[start:end]
 }
