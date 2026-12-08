@@ -163,7 +163,7 @@ func (s *Services) attachmentsUploadValidator(hook tusd.HookEvent) (tusd.HTTPRes
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, apierrors.ErrGeneric.TusdError()
 	}
 
-	if hook.Upload.Size > 4*1024*1024*1024 {
+	if hook.Upload.Size > 20*1024*1024*1024 {
 		return tusd.HTTPResponse{}, tusd.FileInfoChanges{}, apierrors.ErrAttachmentIsTooBig.TusdError()
 	}
 
