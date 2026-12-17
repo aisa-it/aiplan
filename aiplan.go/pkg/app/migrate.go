@@ -26,6 +26,11 @@ func migrateSchema(cfg *config.Config, opts Options) error {
 		return fmt.Errorf("init DB connection for migration: %w", err)
 	}
 
+	// До перевода колонок в uuid: старые таблицы команд всё равно удаляются.
+	if err := migration.DropLegacyTeams(db); err != nil {
+		return fmt.Errorf("drop legacy teams: %w", err)
+	}
+
 	if err := migrateUUIDColumns(db); err != nil {
 		return fmt.Errorf("UUID migration: %w", err)
 	}

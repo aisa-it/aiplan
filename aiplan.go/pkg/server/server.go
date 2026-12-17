@@ -167,6 +167,7 @@ func New(opts Options) (*Server, error) {
 	cache.InitUsersCache(db)
 	cache.InitWorkspaceSummaryCache(db)
 	cache.InitWorkspaceMembersCache()
+	cache.InitWorkspaceTeamsCache(db)
 
 	ldapProvider, err := initLDAP(c)
 	if err != nil {

@@ -869,3 +869,47 @@ CREATE OR REPLACE TRIGGER workspace_members_notify
     ON workspace_members
     FOR EACH ROW
     EXECUTE FUNCTION notify_workspace_members_changes();
+
+-- ============================================================================
+-- Кеш команд пространства (cache.WorkspaceTeamsCache): в канал workspace_teams_changes
+-- уходят таблица, id изменённой строки teams, team_members или team_roles и её
+-- пространство; кеш сам перечитывает эту строку по первичному ключу.
+-- ============================================================================
+CREATE OR REPLACE FUNCTION notify_workspace_teams_changes()
+    RETURNS TRIGGER
+    LANGUAGE PLPGSQL
+AS $$
+DECLARE
+    r record;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        r := OLD;
+    ELSE
+        r := NEW;
+    END IF;
+
+    PERFORM pg_notify(
+            'workspace_teams_changes',
+            json_build_object('table', TG_TABLE_NAME, 'id', r.id, 'workspace_id', r.workspace_id)::text
+            );
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER teams_workspace_teams_notify
+    AFTER INSERT OR UPDATE OR DELETE
+    ON teams
+    FOR EACH ROW
+    EXECUTE FUNCTION notify_workspace_teams_changes();
+
+CREATE OR REPLACE TRIGGER team_members_workspace_teams_notify
+    AFTER INSERT OR UPDATE OR DELETE
+    ON team_members
+    FOR EACH ROW
+    EXECUTE FUNCTION notify_workspace_teams_changes();
+
+CREATE OR REPLACE TRIGGER team_roles_workspace_teams_notify
+    AFTER INSERT OR UPDATE OR DELETE
+    ON team_roles
+    FOR EACH ROW
+    EXECUTE FUNCTION notify_workspace_teams_changes();

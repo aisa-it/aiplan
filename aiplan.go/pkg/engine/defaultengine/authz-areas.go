@@ -34,7 +34,7 @@ func newActionSet(actions ...engine.Action) actionSet {
 var (
 	workspaceAnyMember = newActionSet(
 		engine.ActionWorkspaceView, engine.ActionWorkspaceActivity, engine.ActionWorkspaceMemberView,
-		engine.ActionWorkspaceSelfSettings,
+		engine.ActionWorkspaceSelfSettings, engine.ActionWorkspaceTeamView,
 		engine.ActionSprintList, engine.ActionDocList, engine.ActionDocCreateRoot,
 	)
 	// Токен интеграции читает администратор, владелец или суперпользователь.
@@ -43,7 +43,7 @@ var (
 		engine.ActionWorkspaceUpdate, engine.ActionWorkspaceDelete, engine.ActionWorkspaceInvite,
 		engine.ActionWorkspaceMemberManage, engine.ActionWorkspaceTokenManage,
 		engine.ActionWorkspaceIntegrationManage, engine.ActionWorkspaceBackup, engine.ActionWorkspaceBackupView,
-		engine.ActionWorkspaceImport,
+		engine.ActionWorkspaceImport, engine.ActionWorkspaceTeamManage,
 		engine.ActionProjectCreate, engine.ActionProjectJoin,
 		engine.ActionSprintCreate, engine.ActionSprintFolderManage,
 	)
