@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
+	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
 )
 
@@ -29,6 +31,7 @@ var listFuncs = map[string]listFn{
 	"childrenOf":   childrenFn,
 	"linkedTo":     linkedFn,
 	"linkedIssues": linkedFn,
+	"membersOf":    membersOfFn,
 }
 
 func currentUserFn(v *Visitor, args ...any) (any, error) {
@@ -70,6 +73,43 @@ func linkedFn(v *Visitor, args ...any) (*gorm.DB, error) {
 		SELECT id2 FROM linked_issues WHERE id1 IN (SELECT id FROM anchor)
 		UNION ALL
 		SELECT id1 FROM linked_issues WHERE id2 IN (SELECT id FROM anchor)`, issue), nil
+}
+
+// membersOfFn — участники команды, а со вторым аргументом — только с этой ролью:
+// assignee IN membersOf("Мобильная"), author IN membersOf("*", "Android").
+// Команда и роль — название или id, "*" — любая команда. Команды ищутся только в
+// пространствах, где состоит пользователь.
+func membersOfFn(v *Visitor, args ...any) (*gorm.DB, error) {
+	if len(args) < 1 || len(args) > 2 {
+		return nil, fmt.Errorf("membersOf: %w", ErrFuncArgs)
+	}
+	names, err := lowerStrings(args)
+	if err != nil {
+		return nil, fmt.Errorf("membersOf: %w", err)
+	}
+	if v.currentUser == nil {
+		return v.newQuery().Model(&dao.TeamMember{}).Select("member_id").Where("1 = 0"), nil
+	}
+
+	teams := v.newQuery().Model(&dao.Team{}).Select("id").
+		Where("workspace_id IN (?)", v.newQuery().Model(&dao.WorkspaceMember{}).Select("workspace_id").Where("member_id = ?", v.currentUser.ID))
+	if names[0] != "*" {
+		teams = whereIdOrName(teams, names[0])
+	}
+	members := v.newQuery().Model(&dao.TeamMember{}).Select("member_id").Where("team_id IN (?)", teams)
+	if len(names) == 2 {
+		roles := whereIdOrName(v.newQuery().Model(&dao.TeamRole{}).Select("id"), names[1])
+		members = members.Where("role_id IN (?)", roles)
+	}
+	return members, nil
+}
+
+// whereIdOrName — запись с этим id или названием без учёта регистра.
+func whereIdOrName(q *gorm.DB, name string) *gorm.DB {
+	if id, err := uuid.FromString(name); err == nil {
+		return q.Where("id = ? OR LOWER(name) = ?", id, name)
+	}
+	return q.Where("LOWER(name) = ?", name)
 }
 
 type period struct {

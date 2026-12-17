@@ -156,7 +156,29 @@ func refIds(v *Visitor, values []any, model any, nameColumn string) (*gorm.DB, e
 	return v.newQuery().Model(model).Select("id").Where("id IN (?) OR LOWER("+nameColumn+") IN (?)", ids, names), nil
 }
 
+// refUsers — id пользователей по id, логину, почте или имени; подзапрос списочной
+// функции (membersOf) встаёт как готовый список id.
 func refUsers(v *Visitor, values []any) (*gorm.DB, error) {
+	cond := v.newQuery()
+	var plain []any
+	for _, value := range values {
+		if list, ok := value.(*gorm.DB); ok {
+			cond = cond.Or("id IN (?)", list)
+		} else {
+			plain = append(plain, value)
+		}
+	}
+	if len(plain) > 0 {
+		byName, err := usersByName(v, plain)
+		if err != nil {
+			return nil, err
+		}
+		cond = cond.Or(byName)
+	}
+	return v.newQuery().Model(&dao.User{}).Select("id").Where(cond), nil
+}
+
+func usersByName(v *Visitor, values []any) (*gorm.DB, error) {
 	names, err := lowerStrings(values)
 	if err != nil {
 		return nil, err
@@ -172,7 +194,7 @@ func refUsers(v *Visitor, values []any) (*gorm.DB, error) {
 	for _, name := range names {
 		likeNames = append(likeNames, utils.PrepareSearchRequest(name))
 	}
-	return v.newQuery().Model(&dao.User{}).Select("id").Where("id IN (?) OR LOWER(username) IN (?) OR LOWER(email) in (?) OR LOWER(last_name) LIKE ANY(?) OR LOWER(first_name) LIKE ANY(?) OR LOWER(first_name || ' ' || last_name) LIKE ANY(?) OR LOWER(last_name || ' ' || first_name) LIKE ANY(?)",
+	return v.newQuery().Where("id IN (?) OR LOWER(username) IN (?) OR LOWER(email) in (?) OR LOWER(last_name) LIKE ANY(?) OR LOWER(first_name) LIKE ANY(?) OR LOWER(first_name || ' ' || last_name) LIKE ANY(?) OR LOWER(last_name || ' ' || first_name) LIKE ANY(?)",
 		ids,
 		names,
 		names,
