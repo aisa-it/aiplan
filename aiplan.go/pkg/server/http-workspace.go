@@ -150,6 +150,8 @@ func (s *Services) AddWorkspaceServices(g *echo.Group) {
 	s.workspaceRoute(workspaceGroup, http.MethodDelete, "/integrations/:name/", engine.ActionWorkspaceIntegrationManage, s.deleteIntegrationFromWorkspace)
 
 	s.workspaceRoute(workspaceGroup, http.MethodGet, "/tariff/", engine.ActionWorkspaceView, s.getWorkspaceTariff)
+
+	s.addTeamRoutes(workspaceGroup)
 }
 
 // getWorkspaceMemberMe godoc

@@ -106,6 +106,7 @@ var (
 			ActionWorkspaceInvite, ActionWorkspaceIntegrationManage, ActionWorkspaceTokenManage,
 			ActionWorkspaceTokenView, ActionWorkspaceBackup, ActionWorkspaceBackupView,
 			ActionWorkspaceImport, ActionWorkspaceSelfSettings, ActionProjectCreate,
+			ActionWorkspaceTeamView, ActionWorkspaceTeamManage,
 		},
 		AreaSprint: {
 			ActionSprintList, ActionSprintView, ActionSprintCreate, ActionSprintUpdate, ActionSprintDelete,

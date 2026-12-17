@@ -118,6 +118,9 @@ func (b *Business) DeleteWorkspaceMember(actor *dao.WorkspaceMember, requestedMe
 	oldSnapshot := tracker.WorkspaceToSnapshot(requestedMember.Workspace, tracker.WithWorkspaceMembers([]dao.WorkspaceMember{*requestedMember}, func(m dao.WorkspaceMember) string { return m.Member.Email }))
 	newSnapshot := tracker.WorkspaceToSnapshot(requestedMember.Workspace)
 
+	if err := dao.RemoveUserFromWorkspaceTeams(b.db, requestedMember.WorkspaceId, requestedMember.MemberId); err != nil {
+		return err
+	}
 	if err := b.db.Delete(requestedMember).Error; err != nil {
 		return err
 	}

@@ -436,6 +436,10 @@ func DeleteWorkspaceMember(actor *WorkspaceMember, requestedMember *WorkspaceMem
 		return err
 	}
 
+	if err := RemoveUserFromWorkspaceTeams(tx, requestedMember.WorkspaceId, requestedMember.MemberId); err != nil {
+		return err
+	}
+
 	return tx.Omit(clause.Associations).Delete(requestedMember).Error
 }
 

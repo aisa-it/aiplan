@@ -138,6 +138,10 @@ const (
 	ActionWorkspaceBackupView        Action = "workspace.backup.view"
 	ActionWorkspaceImport            Action = "workspace.import"
 
+	// Команды пространства и справочник ролей их участников.
+	ActionWorkspaceTeamView   Action = "workspace.team.view"
+	ActionWorkspaceTeamManage Action = "workspace.team.manage"
+
 	// ActionWorkspaceSelfSettings — личные настройки участника в пространстве:
 	// уведомления, избранное.
 	ActionWorkspaceSelfSettings Action = "workspace.self.settings"
