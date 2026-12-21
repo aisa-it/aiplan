@@ -80,6 +80,13 @@ func WithComplexAggregateFunc(f func(c *entityChange, act dao.ActivityEvent)) Re
 	}
 }
 
+// WithAggregateFunc — своя сборка изменения из события, без оформления блоком.
+func WithAggregateFunc(f func(c *entityChange, act dao.ActivityEvent)) RendererOption {
+	return func(c *rendererConfig) {
+		c.customComplexAggregateFunc = f
+	}
+}
+
 func WithComplexBlock() RendererOption {
 	return func(c *rendererConfig) {
 		c.complexBlock = true

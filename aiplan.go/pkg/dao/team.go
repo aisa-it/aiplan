@@ -3,9 +3,11 @@
 package dao
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dto"
+	actField "github.com/aisa-it/aiplan/aiplan.go/pkg/types/activities"
 	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
 )
@@ -37,6 +39,10 @@ func (t *Team) BeforeCreate(tx *gorm.DB) error {
 	}
 	return nil
 }
+
+func (t Team) GetId() uuid.UUID { return t.ID }
+
+func (t *Team) ToLightDTO() *dto.Team { return t.ToDTO() }
 
 func (t *Team) ToDTO() *dto.Team {
 	if t == nil {
@@ -78,6 +84,10 @@ func (r *TeamRole) BeforeCreate(tx *gorm.DB) error {
 	}
 	return nil
 }
+
+func (r TeamRole) GetId() uuid.UUID { return r.ID }
+
+func (r *TeamRole) ToLightDTO() *dto.TeamRole { return r.ToDTO() }
 
 func (r *TeamRole) ToDTO() *dto.TeamRole {
 	if r == nil {
@@ -147,4 +157,64 @@ func RemoveUserFromWorkspaceTeams(tx *gorm.DB, workspaceId, userId uuid.UUID) er
 	return tx.Model(&Team{}).
 		Where("workspace_id = ? AND lead_id = ?", workspaceId, userId).
 		UpdateColumn("lead_id", nil).Error
+}
+
+// TeamExtendFields — сущности событий о командах в ленте пространства.
+// -migration
+type TeamExtendFields struct {
+	NewTeam *Team `json:"-" gorm:"-" field:"team" extensions:"x-nullable"`
+	OldTeam *Team `json:"-" gorm:"-" field:"team" extensions:"x-nullable"`
+
+	NewTeamRole *TeamRole `json:"-" gorm:"-" field:"team_role" extensions:"x-nullable"`
+	OldTeamRole *TeamRole `json:"-" gorm:"-" field:"team_role" extensions:"x-nullable"`
+
+	NewTeamLead *User `json:"-" gorm:"-" field:"team_lead" extensions:"x-nullable"`
+	OldTeamLead *User `json:"-" gorm:"-" field:"team_lead" extensions:"x-nullable"`
+
+	NewTeamMember *User `json:"-" gorm:"-" field:"team_member" extensions:"x-nullable"`
+	OldTeamMember *User `json:"-" gorm:"-" field:"team_member" extensions:"x-nullable"`
+
+	NewTeamMemberRole *User `json:"-" gorm:"-" field:"team_member_role" extensions:"x-nullable"`
+	OldTeamMemberRole *User `json:"-" gorm:"-" field:"team_member_role" extensions:"x-nullable"`
+}
+
+// teamRoleSeparator отделяет роль от команды в значении события о роли участника.
+const teamRoleSeparator = ": "
+
+// TeamMemberRoleValue — значение события о роли участника: «команда: роль»,
+// без роли — только команда. Идентификатор в таком событии занят пользователем,
+// поэтому команда попадает в значение.
+func TeamMemberRoleValue(team, role string) string {
+	if role == "" {
+		return team
+	}
+	return team + teamRoleSeparator + role
+}
+
+// TeamLeadsForActivity — руководители команды, о которой событие. Команда ищется
+// по id (создание, переименование) или по названию из значения (состав, роль участника).
+func TeamLeadsForActivity(tx *gorm.DB, act *ActivityEvent) ([]User, error) {
+	teams := tx.Model(&Team{}).Select("lead_id").
+		Where("workspace_id = ? AND lead_id IS NOT NULL", act.WorkspaceID.UUID)
+
+	value := cmp.Or(act.NewValue, act.OldValue)
+	switch act.Field {
+	case actField.Team.Field, actField.TeamName.Field:
+		if !act.NewIdentifier.Valid {
+			return nil, nil
+		}
+		teams = teams.Where("id = ?", act.NewIdentifier.UUID)
+	case actField.TeamMember.Field:
+		teams = teams.Where("name = ?", value)
+	case actField.TeamMemberRole.Field:
+		teams = teams.Where("(name = ? OR starts_with(?, name || ?))", value, value, teamRoleSeparator)
+	default:
+		return nil, nil
+	}
+
+	var leads []User
+	if err := tx.Where("id IN (?)", teams).Find(&leads).Error; err != nil {
+		return nil, err
+	}
+	return leads, nil
 }

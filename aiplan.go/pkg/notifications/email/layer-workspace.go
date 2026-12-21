@@ -1,6 +1,7 @@
 package email
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
@@ -30,6 +31,18 @@ var workspaceFieldConfigs = map[actField.ActivityField]EntityFieldConfig{
 
 	actField.Logo.Field: {collectOne, createFieldRenderer("Логотип", StringField, WithCustomText("изменен логотип пространства"))},
 	actField.Role.Field: {collectAll, renderWorkspaceMemberRole},
+
+	actField.Team.Field:         {collectAll, makeEntityComplexRenderer("Команды", WithReplaceFunc(escapeReplacer))},
+	actField.TeamName.Field:     {collectAll, makeEntityComplexRenderer("Название команды", WithReplaceFunc(escapeReplacer))},
+	actField.TeamRole.Field:     {collectAll, makeEntityComplexRenderer("Роли в командах", WithReplaceFunc(escapeReplacer))},
+	actField.TeamRoleName.Field: {collectAll, makeEntityComplexRenderer("Название роли в командах", WithReplaceFunc(escapeReplacer))},
+	actField.TeamLead.Field: {collectAll, makeTeamUserRenderer("Руководители команд", func(act *dao.ActivityEvent) *dao.User {
+		return cmp.Or(act.NewTeamLead, act.OldTeamLead)
+	})},
+	actField.TeamMember.Field: {collectAll, makeTeamUserRenderer("Участники команд", func(act *dao.ActivityEvent) *dao.User {
+		return cmp.Or(act.NewTeamMember, act.OldTeamMember)
+	})},
+	actField.TeamMemberRole.Field: {collectAll, renderTeamMemberRole},
 }
 
 func NewWorkspacePipeline() (types.EntityLayer, EmailProcessor) {
@@ -74,9 +87,10 @@ func (w WorkspaceProcessor) BuildRecipients(tx *gorm.DB, acts []dao.ActivityEven
 	}
 
 	ctx := EmailContext{
-		Plan:     w.plan,
-		Settings: member_role.FromWorkspace(),
-		Steps:    steps,
+		Plan:           w.plan,
+		Settings:       member_role.FromWorkspace(),
+		Steps:          steps,
+		CustomRoleFunc: []func(act dao.ActivityEvent) []member_role.UsersStep{teamAffectedUsers},
 	}
 
 	return BuildRecipientsFromActivities(tx, acts, &ctx)
@@ -153,5 +167,67 @@ func renderWorkspaceMemberRole(tx *gorm.DB, t *EmailTemplates, acts []dao.Activi
 			}
 			return utils.ToPtr(types.RoleTranslation[*str])
 		}),
+	)
+}
+
+// teamAffectedUsers добавляет в получатели тех, кого событие о команде касается
+// лично; им в письмо попадают только блоки с такими событиями.
+func teamAffectedUsers(act dao.ActivityEvent) []member_role.UsersStep {
+	if !actField.IsTeamField(act.Field) {
+		return nil
+	}
+	return []member_role.UsersStep{member_role.AddTeamUsers(&act, member_role.WithActivityId(act.ID))}
+}
+
+func escapeReplacer(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	return utils.ToPtr(escapeText(*s))
+}
+
+func teamUserTitle(user *dao.User) *string {
+	if user == nil {
+		return nil
+	}
+	return utils.ToPtr(escapeText(user.GetName()))
+}
+
+// makeTeamUserRenderer рисует назначения и снятия руководителей, добавления и
+// исключения участников: заголовок — пользователь, значение — команда. Добавление
+// и исключение одного человека в одной команде за период письма гасят друг друга.
+func makeTeamUserRenderer(key string, user func(act *dao.ActivityEvent) *dao.User) FieldRenderer {
+	return func(tx *gorm.DB, t *EmailTemplates, acts []dao.ActivityEvent, _ dao.IDaoAct) FieldPrerender {
+		return renderEntityChangeComplex(tx, t, acts, key,
+			WithTitleFunc(func(act *dao.ActivityEvent) *string { return teamUserTitle(user(act)) }),
+			WithGroupBlock(func(act *dao.ActivityEvent) string {
+				id, _ := activityEntityID(*act)
+				return id.String() + "|" + cmp.Or(act.NewValue, act.OldValue)
+			}),
+			WithAggregateFunc(func(c *entityChange, act dao.ActivityEvent) {
+				team := escapeText(cmp.Or(act.NewValue, act.OldValue))
+				switch act.Verb {
+				case actField.VerbAdded:
+					c.Created = true
+					c.LastNew = &team
+				case actField.VerbRemoved:
+					c.Deleted = true
+					c.FirstOld = &team
+				}
+			}),
+		)
+	}
+}
+
+// renderTeamMemberRole — смена роли участника команды: заголовок — пользователь,
+// значения — «команда: роль». Каждое событие отдельной строкой: команду из
+// значения не выделить, поэтому события по командам не склеиваются.
+func renderTeamMemberRole(tx *gorm.DB, t *EmailTemplates, acts []dao.ActivityEvent, _ dao.IDaoAct) FieldPrerender {
+	return renderEntityChangeComplex(tx, t, acts, "Роль в команде",
+		WithTitleFunc(func(act *dao.ActivityEvent) *string {
+			return teamUserTitle(cmp.Or(act.NewTeamMemberRole, act.OldTeamMemberRole))
+		}),
+		WithGroupBlock(func(act *dao.ActivityEvent) string { return act.ID.String() }),
+		WithReplaceFunc(escapeReplacer),
 	)
 }

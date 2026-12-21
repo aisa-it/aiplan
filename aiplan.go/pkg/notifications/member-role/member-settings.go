@@ -3,6 +3,7 @@ package member_role
 import (
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/types"
+	actField "github.com/aisa-it/aiplan/aiplan.go/pkg/types/activities"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/utils"
 	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
@@ -48,6 +49,11 @@ func shouldProjectNotify(u MemberNotify, event *dao.ActivityEvent, isAuthor bool
 }
 
 func shouldWorkspaceNotify(u MemberNotify, event *dao.ActivityEvent, isAuthor bool, nCh types.NotifyChannel) bool {
+	// О своих действиях с командами автор уведомление не получает.
+	if isAuthor && actField.IsTeamField(event.Field) {
+		return false
+	}
+
 	var settings *types.WorkspaceMemberNS
 
 	if isAuthor {

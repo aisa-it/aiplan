@@ -42,6 +42,10 @@ const (
 	SprintAuthor
 	SprintWatcher
 
+	// TeamAffected — событие о команде касается пользователя лично: он её
+	// участник или руководитель.
+	TeamAffected
+
 	ActionAuthor
 
 	NoAuthor
@@ -296,6 +300,50 @@ func AddDefaultWatchers(projectId uuid.UUID, opts ...MemberOption) UsersStep {
 
 		for _, w := range defaultWatchers {
 			users.AddUser(w.Member, config, ProjectDefaultWatcher)
+		}
+		return nil
+	}
+}
+
+// AddTeamUsers добавляет тех, кого событие о команде касается лично: участника
+// или руководителя из самого события и текущего руководителя команды. Получатель,
+// уже собранный другими шагами без ограничения по активностям, ограничение не получает.
+func AddTeamUsers(act *dao.ActivityEvent, opts ...MemberOption) UsersStep {
+	config := &memberConfig{}
+	for _, opt := range opts {
+		opt(config)
+	}
+
+	return func(tx *gorm.DB, users UserRegistry) error {
+		if !actField.IsTeamField(act.Field) {
+			return nil
+		}
+
+		add := func(u *dao.User) {
+			if u == nil {
+				return
+			}
+			conf := config
+			if m, ok := users[u.ID]; ok && len(m.customIdActivities) == 0 {
+				conf = nil
+			}
+			users.AddUser(u, conf, TeamAffected)
+		}
+
+		for _, u := range []*dao.User{
+			act.NewTeamLead, act.OldTeamLead,
+			act.NewTeamMember, act.OldTeamMember,
+			act.NewTeamMemberRole, act.OldTeamMemberRole,
+		} {
+			add(u)
+		}
+
+		leads, err := dao.TeamLeadsForActivity(tx, act)
+		if err != nil {
+			return fmt.Errorf("get team leads: %w", err)
+		}
+		for i := range leads {
+			add(&leads[i])
 		}
 		return nil
 	}

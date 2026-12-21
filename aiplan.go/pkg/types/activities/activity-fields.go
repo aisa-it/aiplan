@@ -163,7 +163,27 @@ var (
 	WorkspaceOwner = FieldMapping{"", "owner"}
 	IssueTransfer  = FieldMapping{"", "issue_transfer"}
 	Workspace      = FieldMapping{"", "workspace"}
+
+	// Команды пространства. В событиях о руководителе, участнике и его роли
+	// идентификатор — пользователь, а команда записана в значении.
+	Team           = FieldMapping{"", "team"}
+	TeamName       = FieldMapping{"", "team_name"}
+	TeamLead       = FieldMapping{"", "team_lead"}
+	TeamMember     = FieldMapping{"", "team_member"}
+	TeamMemberRole = FieldMapping{"", "team_member_role"}
+	TeamRole       = FieldMapping{"", "team_role"}
+	TeamRoleName   = FieldMapping{"", "team_role_name"}
 )
+
+// IsTeamField — событие о командах пространства или справочнике их ролей.
+func IsTeamField(f ActivityField) bool {
+	switch f {
+	case Team.Field, TeamName.Field, TeamLead.Field, TeamMember.Field,
+		TeamMemberRole.Field, TeamRole.Field, TeamRoleName.Field:
+		return true
+	}
+	return false
+}
 
 const (
 	VerbUpdated = "updated"

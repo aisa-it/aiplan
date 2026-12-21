@@ -612,6 +612,7 @@ type WorkspaceActivityExtendFields struct {
 	SprintExtendFields
 	EntityMemberExtendFields
 	WorkspaceOwnerExtendFields
+	TeamExtendFields
 }
 
 //func (wa WorkspaceActivity) SetAffectedUser(user *User) {

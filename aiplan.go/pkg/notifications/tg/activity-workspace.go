@@ -1,6 +1,7 @@
 package tg
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
@@ -25,6 +26,14 @@ var (
 		actField.Role.Field: workspaceRole,
 		actField.Name.Field: workspaceName,
 		actField.Logo.Field: workspaceLogo,
+
+		actField.Team.Field:           workspaceTeam,
+		actField.TeamName.Field:       workspaceTeamName,
+		actField.TeamLead.Field:       workspaceTeamLead,
+		actField.TeamMember.Field:     workspaceTeamMember,
+		actField.TeamMemberRole.Field: workspaceTeamMemberRole,
+		actField.TeamRole.Field:       workspaceTeamRole,
+		actField.TeamRoleName.Field:   workspaceTeamRoleName,
 	}
 )
 
@@ -178,5 +187,91 @@ func workspaceLogo(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
 	}
 	msg.Title = "изменил(-a) в пространстве"
 	msg.Body = Stelegramf("*Логотип пространства*")
+	return msg
+}
+
+func workspaceTeam(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	switch act.Verb {
+	case actField.VerbCreated:
+		msg.Title = "создал(-a) команду в пространстве"
+		msg.Body = Stelegramf("*Команда:* %s", act.NewValue)
+	case actField.VerbDeleted:
+		msg.Title = "удалил(-a) команду из пространства"
+		msg.Body = Stelegramf("*Команда:* ~%s~", act.OldValue)
+	}
+	return msg
+}
+
+func workspaceTeamName(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	if act.Verb != actField.VerbUpdated {
+		return msg
+	}
+	msg.Title = "переименовал(-a) команду в пространстве"
+	msg.Body = Stelegramf("*Команда:* ~%s~ %s", act.OldValue, act.NewValue)
+	return msg
+}
+
+// В событиях о руководителе и участнике значение — название команды,
+// сущность — пользователь.
+func workspaceTeamLead(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	switch act.Verb {
+	case actField.VerbAdded:
+		msg.Title = "назначил(-a) руководителя команды в пространстве"
+		msg.Body = Stelegramf("*Команда:* %s\n*Руководитель:* %s", act.NewValue, getUserName(act.NewTeamLead))
+	case actField.VerbRemoved:
+		msg.Title = "снял(-a) руководителя команды в пространстве"
+		msg.Body = Stelegramf("*Команда:* %s\n*Руководитель:* ~%s~", act.OldValue, getUserName(act.OldTeamLead))
+	}
+	return msg
+}
+
+func workspaceTeamMember(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	switch act.Verb {
+	case actField.VerbAdded:
+		msg.Title = "добавил(-a) участника в команду пространства"
+		msg.Body = Stelegramf("*Команда:* %s\n*Участник:* %s", act.NewValue, getUserName(act.NewTeamMember))
+	case actField.VerbRemoved:
+		msg.Title = "убрал(-a) участника из команды пространства"
+		msg.Body = Stelegramf("*Команда:* %s\n*Участник:* ~%s~", act.OldValue, getUserName(act.OldTeamMember))
+	}
+	return msg
+}
+
+// Значения — «команда: роль», без роли — только команда.
+func workspaceTeamMemberRole(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	if act.Verb != actField.VerbUpdated {
+		return msg
+	}
+	msg.Title = "изменил(-a) роль участника команды в пространстве"
+	msg.Body = Stelegramf("*Участник:* %s\n*Роль:* ~%s~ %s",
+		getUserName(cmp.Or(act.NewTeamMemberRole, act.OldTeamMemberRole)), act.OldValue, act.NewValue)
+	return msg
+}
+
+func workspaceTeamRole(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	switch act.Verb {
+	case actField.VerbCreated:
+		msg.Title = "создал(-a) роль участников команд в пространстве"
+		msg.Body = Stelegramf("*Роль:* %s", act.NewValue)
+	case actField.VerbDeleted:
+		msg.Title = "удалил(-a) роль участников команд из пространства"
+		msg.Body = Stelegramf("*Роль:* ~%s~", act.OldValue)
+	}
+	return msg
+}
+
+func workspaceTeamRoleName(act *dao.ActivityEvent, af actField.ActivityField) TgMsg {
+	msg := NewTgMsg()
+	if act.Verb != actField.VerbUpdated {
+		return msg
+	}
+	msg.Title = "переименовал(-a) роль участников команд в пространстве"
+	msg.Body = Stelegramf("*Роль:* ~%s~ %s", act.OldValue, act.NewValue)
 	return msg
 }

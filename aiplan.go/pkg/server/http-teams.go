@@ -10,16 +10,20 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	tracker "github.com/aisa-it/aiplan/aiplan.go/pkg/activity-tracker"
 	apicontext "github.com/aisa-it/aiplan/aiplan.go/pkg/api-context"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/apierrors"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/cache"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dto"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/engine"
+	errStack "github.com/aisa-it/aiplan/aiplan.go/pkg/stack-error"
+	"github.com/aisa-it/aiplan/aiplan.go/pkg/types"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/utils"
 	"github.com/gofrs/uuid"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const teamNameMaxLength = 100
@@ -142,21 +146,28 @@ func (s *Services) loadTeam(c echo.Context, workspaceId uuid.UUID) (*dao.Team, e
 	return &team, nil
 }
 
-// checkTeamRole проверяет, что роль принадлежит пространству. Пустая роль допустима.
-func (s *Services) checkTeamRole(c echo.Context, workspaceId uuid.UUID, roleId uuid.NullUUID) error {
+// findTeamRole ищет роль в пространстве. Пустая роль допустима: тогда роли нет.
+func (s *Services) findTeamRole(c echo.Context, workspaceId uuid.UUID, roleId uuid.NullUUID) (*dao.TeamRole, error) {
 	if !roleId.Valid {
-		return nil
+		return nil, nil
 	}
-	var count int64
-	if err := s.DB(c).Model(&dao.TeamRole{}).
-		Where("id = ? AND workspace_id = ?", roleId.UUID, workspaceId).
-		Count(&count).Error; err != nil {
-		return err
+	var role dao.TeamRole
+	if err := s.DB(c).Where("id = ? AND workspace_id = ?", roleId.UUID, workspaceId).First(&role).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apierrors.ErrTeamRoleNotFound
+		}
+		return nil, err
 	}
-	if count == 0 {
-		return apierrors.ErrTeamRoleNotFound
+	return &role, nil
+}
+
+// trackTeam пишет событие о командах в ленту пространства: nil вместо снимка
+// «до» — создание, вместо снимка «после» — удаление. Сбой записи события запрос
+// не роняет.
+func (s *Services) trackTeam(c echo.Context, workspace *dao.Workspace, user *dao.User, oldSnapshot, newSnapshot tracker.SnapshotI) {
+	if err := s.snapshotTracker.TrackChanges(types.LayerWorkspace, oldSnapshot, newSnapshot, workspace, user); err != nil {
+		errStack.GetError(c, err)
 	}
-	return nil
 }
 
 func respondTeam(c echo.Context, db *gorm.DB, status int, team *dao.Team) error {
@@ -327,6 +338,12 @@ func (s *Services) createTeam(c echo.Context) error {
 	if err := s.DB(c).Create(&team).Error; err != nil {
 		return teamDBError(c, err, apierrors.ErrTeamNameExists)
 	}
+
+	created := tracker.TeamToSnapshot(&team)
+	s.trackTeam(c, workspace, user, nil, created)
+	if team.LeadId.Valid {
+		s.trackTeam(c, workspace, user, tracker.TeamToSnapshot(&team, tracker.WithoutTeamLead()), created)
+	}
 	return respondTeam(c, s.DB(c), http.StatusCreated, &team)
 }
 
@@ -360,6 +377,7 @@ func (s *Services) updateTeam(c echo.Context) error {
 	if err != nil {
 		return EError(c, err)
 	}
+	oldSnapshot := tracker.TeamToSnapshot(team)
 
 	// Запрос накладывается на текущие значения: чего нет в теле, то не меняется.
 	req := TeamRequest{Name: team.Name, LeadId: team.LeadId}
@@ -376,6 +394,7 @@ func (s *Services) updateTeam(c echo.Context) error {
 	if err := s.DB(c).Select("name", "lead_id", "updated_by_id", "updated_at").Updates(team).Error; err != nil {
 		return teamDBError(c, err, apierrors.ErrTeamNameExists)
 	}
+	s.trackTeam(c, workspace, user, oldSnapshot, tracker.TeamToSnapshot(team))
 	return respondTeam(c, s.DB(c), http.StatusOK, team)
 }
 
@@ -395,6 +414,7 @@ func (s *Services) updateTeam(c echo.Context) error {
 // @Router /api/auth/workspaces/{workspaceSlug}/teams/{teamId}/ [delete]
 func (s *Services) deleteTeam(c echo.Context) error {
 	apiContext := apicontext.GetContext(c)
+	user := apiContext.GetUser()
 	workspace := apiContext.GetWorkspace()
 	if apiContext.Error() != nil {
 		return EError(c, apiContext.Error())
@@ -412,6 +432,7 @@ func (s *Services) deleteTeam(c echo.Context) error {
 	}); err != nil {
 		return EError(c, err)
 	}
+	s.trackTeam(c, workspace, user, tracker.TeamToSnapshot(team), nil)
 	return c.NoContent(http.StatusNoContent)
 }
 
@@ -455,7 +476,7 @@ func (s *Services) addTeamMember(c echo.Context) error {
 	if !dao.IsWorkspaceMember(s.DB(c), req.MemberId, workspace.ID) {
 		return EErrorDefined(c, apierrors.ErrWorkspaceMemberNotFound)
 	}
-	if err := s.checkTeamRole(c, workspace.ID, req.RoleId); err != nil {
+	if _, err := s.findTeamRole(c, workspace.ID, req.RoleId); err != nil {
 		return EError(c, err)
 	}
 
@@ -471,17 +492,23 @@ func (s *Services) addTeamMember(c echo.Context) error {
 	if err := s.DB(c).Create(&member).Error; err != nil {
 		return teamDBError(c, err, apierrors.ErrTeamMemberExists)
 	}
+	s.trackTeam(c, workspace, user,
+		tracker.TeamToSnapshot(team, tracker.WithTeamMembers()),
+		tracker.TeamToSnapshot(team, tracker.WithTeamMembers(member.MemberId)))
 	return respondTeamMember(c, s.DB(c), http.StatusCreated, &member)
 }
 
-// loadTeamMember ищет участника из пути (:memberId — ID пользователя) в команде.
+// loadTeamMember ищет участника из пути (:memberId — ID пользователя) в команде,
+// вместе с его ролью.
 func (s *Services) loadTeamMember(c echo.Context, teamId uuid.UUID) (*dao.TeamMember, error) {
 	userId, err := pathUUID(c, "memberId")
 	if err != nil {
 		return nil, err
 	}
 	var member dao.TeamMember
-	if err := s.DB(c).Where("team_id = ? AND member_id = ?", teamId, userId).First(&member).Error; err != nil {
+	if err := s.DB(c).Joins("Role").
+		Where("team_members.team_id = ? AND team_members.member_id = ?", teamId, userId).
+		First(&member).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apierrors.ErrTeamMemberNotFound
 		}
@@ -525,19 +552,25 @@ func (s *Services) updateTeamMember(c echo.Context) error {
 		return EError(c, err)
 	}
 
+	oldSnapshot := tracker.TeamMemberToSnapshot(team, member)
+
 	req := TeamMemberRequest{RoleId: member.RoleId}
 	if err := c.Bind(&req); err != nil {
 		return EError(c, err)
 	}
-	if err := s.checkTeamRole(c, workspace.ID, req.RoleId); err != nil {
+	role, err := s.findTeamRole(c, workspace.ID, req.RoleId)
+	if err != nil {
 		return EError(c, err)
 	}
 
 	member.RoleId = req.RoleId
+	member.Role = role
 	member.UpdatedById = uuid.NullUUID{UUID: user.ID, Valid: true}
-	if err := s.DB(c).Select("role_id", "updated_by_id", "updated_at").Updates(member).Error; err != nil {
+	if err := s.DB(c).Omit(clause.Associations).
+		Select("role_id", "updated_by_id", "updated_at").Updates(member).Error; err != nil {
 		return EError(c, err)
 	}
+	s.trackTeam(c, workspace, user, oldSnapshot, tracker.TeamMemberToSnapshot(team, member))
 	return respondTeamMember(c, s.DB(c), http.StatusOK, member)
 }
 
@@ -558,6 +591,7 @@ func (s *Services) updateTeamMember(c echo.Context) error {
 // @Router /api/auth/workspaces/{workspaceSlug}/teams/{teamId}/members/{memberId}/ [delete]
 func (s *Services) deleteTeamMember(c echo.Context) error {
 	apiContext := apicontext.GetContext(c)
+	user := apiContext.GetUser()
 	workspace := apiContext.GetWorkspace()
 	if apiContext.Error() != nil {
 		return EError(c, apiContext.Error())
@@ -574,6 +608,9 @@ func (s *Services) deleteTeamMember(c echo.Context) error {
 	if err := s.DB(c).Delete(member).Error; err != nil {
 		return EError(c, err)
 	}
+	s.trackTeam(c, workspace, user,
+		tracker.TeamToSnapshot(team, tracker.WithTeamMembers(member.MemberId)),
+		tracker.TeamToSnapshot(team, tracker.WithTeamMembers()))
 	return c.NoContent(http.StatusNoContent)
 }
 
@@ -647,6 +684,7 @@ func (s *Services) createTeamRole(c echo.Context) error {
 	if err := s.DB(c).Create(&role).Error; err != nil {
 		return teamDBError(c, err, apierrors.ErrTeamRoleNameExists)
 	}
+	s.trackTeam(c, workspace, user, nil, tracker.TeamRoleToSnapshot(&role))
 	return c.JSON(http.StatusCreated, role.ToDTO())
 }
 
@@ -696,6 +734,7 @@ func (s *Services) updateTeamRole(c echo.Context) error {
 	if err != nil {
 		return EError(c, err)
 	}
+	oldSnapshot := tracker.TeamRoleToSnapshot(role)
 
 	var req TeamRoleRequest
 	if err := c.Bind(&req); err != nil || !normalizeTeamName(&req.Name) {
@@ -707,6 +746,7 @@ func (s *Services) updateTeamRole(c echo.Context) error {
 	if err := s.DB(c).Select("name", "updated_by_id", "updated_at").Updates(role).Error; err != nil {
 		return teamDBError(c, err, apierrors.ErrTeamRoleNameExists)
 	}
+	s.trackTeam(c, workspace, user, oldSnapshot, tracker.TeamRoleToSnapshot(role))
 	return c.JSON(http.StatusOK, role.ToDTO())
 }
 
@@ -726,6 +766,7 @@ func (s *Services) updateTeamRole(c echo.Context) error {
 // @Router /api/auth/workspaces/{workspaceSlug}/team-roles/{roleId}/ [delete]
 func (s *Services) deleteTeamRole(c echo.Context) error {
 	apiContext := apicontext.GetContext(c)
+	user := apiContext.GetUser()
 	workspace := apiContext.GetWorkspace()
 	if apiContext.Error() != nil {
 		return EError(c, apiContext.Error())
@@ -745,5 +786,6 @@ func (s *Services) deleteTeamRole(c echo.Context) error {
 	}); err != nil {
 		return EError(c, err)
 	}
+	s.trackTeam(c, workspace, user, tracker.TeamRoleToSnapshot(role), nil)
 	return c.NoContent(http.StatusNoContent)
 }

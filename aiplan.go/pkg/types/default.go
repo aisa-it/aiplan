@@ -114,6 +114,7 @@ var DefaultWorkspaceMemberNS = WorkspaceMemberNS{
 	DisableWorkspaceMember:      true,
 	DisableWorkspaceRole:        true,
 	DisableWorkspaceIntegration: true,
+	DisableWorkspaceTeam:        false,
 }
 
 var DefaultTheme = Theme{

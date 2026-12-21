@@ -629,6 +629,136 @@ func (s SprintFolderSnapshot) GetField() actField.ActivityField {
 	return actField.SprintFolder.Field
 }
 
+// ------ TeamSnapshot -------
+
+// TeamSnapshot — команда пространства. Руководитель и участники — списки
+// пользователей, значением у которых записано название команды: событие о них
+// ссылается на пользователя, а команду называет текстом.
+type TeamSnapshot struct {
+	ID      uuid.UUID
+	Name    opt.Field[string]      `act:"field:team_name;kind:scalar;preserve_id:true"`
+	Lead    opt.Field[[]EntityRef] `act:"field:team_lead;kind:collection;preserve_id:true"`
+	Members opt.Field[[]EntityRef] `act:"field:team_member;kind:collection;preserve_id:true"`
+}
+
+type TeamEnricher func(*TeamSnapshot, *dao.Team)
+
+func TeamToSnapshot(team *dao.Team, enrichers ...TeamEnricher) TeamSnapshot {
+	lead := []EntityRef{}
+	if team.LeadId.Valid {
+		lead = append(lead, teamUserRef(team, team.LeadId.UUID, actField.TeamLead.Field))
+	}
+	snapshot := TeamSnapshot{
+		ID:   team.ID,
+		Name: opt.Some(team.Name),
+		Lead: opt.Some(lead),
+	}
+	for _, enricher := range enrichers {
+		enricher(&snapshot, team)
+	}
+	return snapshot
+}
+
+// WithoutTeamLead — снимок команды без руководителя: от него считается
+// назначение руководителя при создании команды.
+func WithoutTeamLead() TeamEnricher {
+	return func(s *TeamSnapshot, _ *dao.Team) {
+		s.Lead = opt.Some([]EntityRef{})
+	}
+}
+
+// WithTeamMembers задаёт состав: в снимки «до» и «после» достаточно положить
+// только тех, кого добавляют или исключают.
+func WithTeamMembers(userIds ...uuid.UUID) TeamEnricher {
+	return func(s *TeamSnapshot, team *dao.Team) {
+		refs := make([]EntityRef, len(userIds))
+		for i, id := range userIds {
+			refs[i] = teamUserRef(team, id, actField.TeamMember.Field)
+		}
+		s.Members = opt.Some(refs)
+	}
+}
+
+func teamUserRef(team *dao.Team, userId uuid.UUID, field actField.ActivityField) EntityRef {
+	return EntityRef{ID: userId, NameValue: team.Name, NameField: field.String()}
+}
+
+func (t TeamSnapshot) GetName() string {
+	if t.Name.IsSet() {
+		return t.Name.Value()
+	}
+	return ""
+}
+
+func (t TeamSnapshot) GetID() uuid.UUID {
+	return t.ID
+}
+
+func (t TeamSnapshot) GetField() actField.ActivityField {
+	return actField.Team.Field
+}
+
+// ------ TeamMemberSnapshot -------
+
+// TeamMemberSnapshot — роль участника в команде; ID — пользователь.
+type TeamMemberSnapshot struct {
+	ID   uuid.UUID
+	Role opt.Field[string] `act:"field:team_member_role;kind:scalar;preserve_id:true"`
+}
+
+// TeamMemberToSnapshot ждёт участника с загруженной ролью (member.Role).
+func TeamMemberToSnapshot(team *dao.Team, member *dao.TeamMember) TeamMemberSnapshot {
+	var role string
+	if member.Role != nil {
+		role = member.Role.Name
+	}
+	return TeamMemberSnapshot{
+		ID:   member.MemberId,
+		Role: opt.Some(dao.TeamMemberRoleValue(team.Name, role)),
+	}
+}
+
+func (m TeamMemberSnapshot) GetName() string {
+	return ""
+}
+
+func (m TeamMemberSnapshot) GetID() uuid.UUID {
+	return m.ID
+}
+
+func (m TeamMemberSnapshot) GetField() actField.ActivityField {
+	return actField.TeamMember.Field
+}
+
+// ------ TeamRoleSnapshot -------
+
+type TeamRoleSnapshot struct {
+	ID   uuid.UUID
+	Name opt.Field[string] `act:"field:team_role_name;kind:scalar;preserve_id:true"`
+}
+
+func TeamRoleToSnapshot(role *dao.TeamRole) TeamRoleSnapshot {
+	return TeamRoleSnapshot{
+		ID:   role.ID,
+		Name: opt.Some(role.Name),
+	}
+}
+
+func (r TeamRoleSnapshot) GetName() string {
+	if r.Name.IsSet() {
+		return r.Name.Value()
+	}
+	return ""
+}
+
+func (r TeamRoleSnapshot) GetID() uuid.UUID {
+	return r.ID
+}
+
+func (r TeamRoleSnapshot) GetField() actField.ActivityField {
+	return actField.TeamRole.Field
+}
+
 // ------ MemberSnapshot -------
 
 type MemberSnapshot struct {
