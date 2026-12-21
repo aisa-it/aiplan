@@ -302,6 +302,11 @@ var (
 	ErrPropertyRolesInvalid               = DefinedError{Code: 4526, StatusCode: http.StatusBadRequest, Err: "invalid property access roles", RuErr: "Недопустимые роли доступа к полю"}
 	ErrPropertyUserNotMember              = DefinedError{Code: 4527, StatusCode: http.StatusBadRequest, Err: "user is not a member of the project", RuErr: "Пользователь не является участником проекта"}
 
+	// 47** - записи работ (worklog)
+	ErrWorklogBadRequest  = DefinedError{Code: 4701, StatusCode: http.StatusBadRequest, Err: "worklog requires a work date, from 1 minute to 168 hours and a comment up to 2000 characters", RuErr: "Укажите дату, время от 1 минуты до 168 часов и комментарий до 2000 символов"}
+	ErrWorklogForbidden   = DefinedError{Code: 4702, StatusCode: http.StatusForbidden, Err: "only the issue assignee for themselves or a project admin can log work", RuErr: "Записывать работу может исполнитель задачи за себя или администратор проекта"}
+	ErrWorklogBeforeIssue = DefinedError{Code: 4703, StatusCode: http.StatusBadRequest, Err: "work date is earlier than the issue was created", RuErr: "Дата работы раньше дня создания задачи"}
+
 	// 5*** - validation and other errors
 	ErrInvalidEmail         = DefinedError{Code: 5001, StatusCode: http.StatusBadRequest, Err: "invalid email %s", RuErr: "Указан некорректный email %s"}
 	ErrLimitTooHigh         = DefinedError{Code: 5002, StatusCode: http.StatusBadRequest, Err: "limit must be less than 100", RuErr: "Запрашиваемый список задач должен состоящий не более чем из 100 элементов"}

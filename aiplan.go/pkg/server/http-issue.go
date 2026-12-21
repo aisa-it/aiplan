@@ -114,6 +114,9 @@ func (s *Services) AddIssueServices(g *echo.Group) {
 
 	s.issueRoute(issueGroup, http.MethodGet, "/activities/", engine.ActionIssueViewActivity, s.getIssueActivityList)
 
+	s.issueRoute(issueGroup, http.MethodGet, "/worklogs/", engine.ActionIssueWorklogView, s.getIssueWorklogList)
+	s.issueRoute(issueGroup, http.MethodPost, "/worklogs/", engine.ActionIssueWorklogCreate, s.createIssueWorklog)
+
 	s.issueRoute(issueGroup, http.MethodGet, "/issue-attachments/", engine.ActionIssueAttachmentView, s.getIssueAttachmentList)
 	s.issueRoute(issueGroup, http.MethodPost, "/issue-attachments/", engine.ActionIssueAttachmentAdd, s.createIssueAttachments)
 	s.issueRoute(issueGroup, http.MethodGet, "/issue-attachments/all/", engine.ActionIssueExport, s.downloadIssueAttachments)

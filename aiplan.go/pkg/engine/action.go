@@ -73,6 +73,12 @@ const (
 
 	ActionIssuePin             Action = "issue.pin"
 	ActionIssueDescriptionLock Action = "issue.description.lock"
+
+	// ActionIssueWorklogCreate — запись потраченного на задачу времени. Без
+	// объекта проверяется право записывать вообще, с записью (Target) — ещё
+	// и за кого она.
+	ActionIssueWorklogCreate Action = "issue.worklog.create"
+	ActionIssueWorklogView   Action = "issue.worklog.view"
 )
 
 // Проект. Помимо самого проекта движок управляет его справочниками:

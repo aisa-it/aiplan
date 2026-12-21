@@ -36,6 +36,7 @@ var viewActions = map[engine.Action]struct{}{
 	engine.ActionIssueCommentView:    {},
 	engine.ActionIssueAttachmentView: {},
 	engine.ActionIssueExport:         {},
+	engine.ActionIssueWorklogView:    {},
 }
 
 // memberFreeActions — что участник проекта может делать с любой задачей,
@@ -82,6 +83,11 @@ func (e *Engine) Authorize(_ context.Context, req engine.AuthzRequest) (engine.V
 
 	if _, ok := viewActions[req.Action]; ok {
 		return engine.Allow, nil
+	}
+
+	// Свои правила, без обхода для автора задачи и администратора пространства.
+	if req.Action == engine.ActionIssueWorklogCreate {
+		return authorizeWorklogCreate(req.Subject)
 	}
 
 	s := req.Subject
@@ -186,3 +192,19 @@ func memberProjectSettingAllows(action engine.Action, s engine.Subject) (engine.
 }
 
 var _ engine.Authorizer = (*Engine)(nil)
+
+// authorizeWorklogCreate — записывать работу может администратор проекта и
+// исполнитель задачи, если он участник проекта не в роли гостя.
+func authorizeWorklogCreate(s engine.Subject) (engine.Verdict, error) {
+	user, issue, err := issueSubject(s)
+	if err != nil {
+		return engine.Default, err
+	}
+	if user == nil || issue == nil {
+		return engine.Deny, nil
+	}
+	if isProjectAdmin(s) {
+		return engine.Allow, nil
+	}
+	return verdict(projectRole(s) >= types.MemberRole && issue.IsAssignee(user.ID)), nil
+}

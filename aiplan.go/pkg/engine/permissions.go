@@ -87,7 +87,7 @@ var (
 			ActionIssueCommentDelete, ActionIssueCommentReact,
 			ActionIssueAttachmentView, ActionIssueAttachmentAdd, ActionIssueAttachmentDelete,
 			ActionIssueLinkManage, ActionIssueRelationManage,
-			ActionIssuePin, ActionIssueDescriptionLock,
+			ActionIssuePin, ActionIssueDescriptionLock, ActionIssueWorklogCreate, ActionIssueWorklogView,
 		},
 		AreaProject: {
 			ActionProjectView, ActionProjectUpdate, ActionProjectDelete, ActionProjectAdmin,
