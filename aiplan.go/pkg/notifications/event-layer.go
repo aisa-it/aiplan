@@ -3,9 +3,11 @@ package notifications
 import (
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
 	member_role "github.com/aisa-it/aiplan/aiplan.go/pkg/notifications/member-role"
+	actField "github.com/aisa-it/aiplan/aiplan.go/pkg/types/activities"
 	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
 )
@@ -191,7 +193,18 @@ func (w workspaceEvent) Preload(tx *gorm.DB, event *dao.ActivityEvent) error {
 func (w workspaceEvent) GetRecipientsSteps(event *dao.ActivityEvent) []member_role.UsersStep {
 	return []member_role.UsersStep{
 		member_role.AddWorkspaceAdmins(event.WorkspaceID.UUID),
+		member_role.AddTeamUsers(event),
 	}
+}
+
+// FilterRecipients убирает автора действия из получателей событий о командах.
+func (w workspaceEvent) FilterRecipients(event *dao.ActivityEvent, recipients []member_role.MemberNotify) []member_role.MemberNotify {
+	if !actField.IsTeamField(event.Field) {
+		return recipients
+	}
+	return slices.DeleteFunc(recipients, func(r member_role.MemberNotify) bool {
+		return r.GetUser().ID == event.ActorID
+	})
 }
 
 func (w workspaceEvent) GetSettingsFunc() member_role.IsNotifyFunc {

@@ -215,6 +215,10 @@ func (a *ActivityEvent) resolveEntities(resolveNew, resolveOld entityResolver) {
 				normalizedTarget = strings.Split(targetField, "_")[0]
 			case "sprint_folder_name":
 				normalizedTarget = actField.SprintFolder.Field.String()
+			case "team_name":
+				normalizedTarget = actField.Team.Field.String()
+			case "team_role_name":
+				normalizedTarget = actField.TeamRole.Field.String()
 			}
 
 			if fieldTag != normalizedTarget && fieldTag != targetFieldExt {

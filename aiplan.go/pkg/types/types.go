@@ -973,6 +973,7 @@ type WorkspaceMemberNS struct {
 	DisableWorkspaceRole        bool `json:"disable_workspace_role"`
 	DisableWorkspaceIntegration bool `json:"disable_workspace_integration"`
 	DisableWorkspaceSprint      bool `json:"disable_workspace_sprint"`
+	DisableWorkspaceTeam        bool `json:"disable_workspace_team"`
 
 	DisableSprintName        bool `json:"disable_sprint_name"`
 	DisableSprintDescription bool `json:"disable_sprint_description"`
@@ -1129,6 +1130,13 @@ func (ns WorkspaceMemberNS) IsNotify(field actField.ActivityField, entity Entity
 	case actField.Sprint.Field:
 		if isWorkspaceAdmin {
 			return !ns.DisableWorkspaceSprint
+		}
+	case actField.Team.Field, actField.TeamName.Field, actField.TeamLead.Field,
+		actField.TeamMember.Field, actField.TeamMemberRole.Field,
+		actField.TeamRole.Field, actField.TeamRoleName.Field:
+		// Не только администраторам: событие получают и те, кого оно касается лично.
+		if isWorkspace {
+			return !ns.DisableWorkspaceTeam
 		}
 	}
 
