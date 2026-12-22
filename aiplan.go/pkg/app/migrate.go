@@ -31,6 +31,10 @@ func migrateSchema(cfg *config.Config, opts Options) error {
 		return fmt.Errorf("drop legacy teams: %w", err)
 	}
 
+	if err := migration.DropLegacyEstimates(db); err != nil {
+		return fmt.Errorf("drop legacy estimates: %w", err)
+	}
+
 	if err := migrateUUIDColumns(db); err != nil {
 		return fmt.Errorf("UUID migration: %w", err)
 	}

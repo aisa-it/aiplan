@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -81,9 +82,8 @@ type Issue struct {
 	// Sort order for sub issues list
 	SortOrder int `json:"sort_order" gorm:"type:smallint;index:issue_sort_order_index,priority:2"`
 
-	EstimatePoint int      `json:"estimate_point"`
-	URL           *url.URL `json:"-" gorm:"-" extensions:"x-nullable"`
-	ShortURL      *url.URL `json:"-" gorm:"-" extensions:"x-nullable"`
+	URL      *url.URL `json:"-" gorm:"-" extensions:"x-nullable"`
+	ShortURL *url.URL `json:"-" gorm:"-" extensions:"x-nullable"`
 
 	Draft  bool `json:"draft"`
 	Pinned bool `gorm:"index"`
@@ -93,6 +93,12 @@ type Issue struct {
 	AttachmentCount   int64 `json:"attachment_count" gorm:"->"`
 	LinkedIssuesCount int64 `json:"linked_issues_count" gorm:"->"`
 	CommentsCount     int64 `json:"comments_count" gorm:"->"`
+
+	// EstimateTime — оценка времени в минутах. nil — оценки нет, 0 — значащий ноль.
+	EstimateTime *int `json:"estimate_time" extensions:"x-nullable"`
+	// WorklogSum — сумма минут записей работ задачи. Ведётся триггером на worklogs,
+	// поэтому только для чтения: запись задачи целиком не должна затирать сумму.
+	WorklogSum int `json:"worklog_sum" gorm:"->;not null;default:0"`
 
 	// belongsTo обязателен: без него gorm на обёртках, эмбеддящих Issue (IssueWithCount в списках),
 	// разворачивает самоссылку в has_one (issues.parent_id = <id этой задачи>) и в parent_detail
@@ -181,13 +187,39 @@ func (i Issue) GetString() string {
 	return i.String()
 }
 
-// GetEntityType возвращает строку, представляющую собой тип сущности.
-//
-// Параметры:
-//   - self: экземпляр Issue.
-//
-// Возвращает:
-//   - string: строка, представляющая тип сущности (issue). Определяет, к какому типу относится сущность.
+// IssueEstimateTimeMax — верхняя граница оценки в минутах (10 000 часов):
+// защита от опечаток и переполнения сумм.
+const IssueEstimateTimeMax = 600_000
+
+// ValidIssueEstimateTime сообщает, допустима ли оценка в минутах.
+func ValidIssueEstimateTime(minutes int) bool {
+	return minutes >= 0 && minutes <= IssueEstimateTimeMax
+}
+
+// IssueEstimateTimeFromJSON разбирает оценку из разобранного JSON: null — оценки
+// нет, иначе целое число минут в допустимых границах.
+func IssueEstimateTimeFromJSON(raw any) (*int, bool) {
+	if raw == nil {
+		return nil, true
+	}
+	value, ok := raw.(float64)
+	if !ok || value != math.Trunc(value) || value < 0 || value > IssueEstimateTimeMax {
+		return nil, false
+	}
+	minutes := int(value)
+	return &minutes, true
+}
+
+// RemainingTime — остаток в минутах: оценка минус затрачено. Отрицательный
+// остаток — перерасход. Без оценки остатка нет.
+func (i *Issue) RemainingTime() *int {
+	if i.EstimateTime == nil {
+		return nil
+	}
+	remaining := *i.EstimateTime - i.WorklogSum
+	return &remaining
+}
+
 func (i Issue) GetEntityType() actField.ActivityField {
 	return actField.Issue.Field
 }
@@ -233,6 +265,10 @@ func (i IssueWithCount) ToSearchLightDTO() dto.SearchLightweightIssue {
 		NameHighlighted: i.NameHighlighted,
 		DescHighlighted: i.DescHighlighted,
 		LLMContent:      i.LLMContent,
+
+		EstimateTime:  i.EstimateTime,
+		WorklogSum:    i.WorklogSum,
+		RemainingTime: i.RemainingTime(),
 	}
 
 	if i.Assignees != nil {
@@ -375,7 +411,6 @@ func (i *Issue) ToDTO() *dto.Issue {
 		DescriptionStripped: i.DescriptionStripped,
 		DescriptionType:     i.DescriptionType,
 		DescriptionJSON:     i.DescriptionJSON,
-		EstimatePoint:       i.EstimatePoint,
 		LLMContent:          i.LLMContent,
 		Draft:               i.Draft,
 		Pinned:              i.Pinned,
@@ -392,6 +427,9 @@ func (i *Issue) ToDTO() *dto.Issue {
 		BlockerIssuesIDs:    utils.SliceToSlice(&i.BlockerIssuesIDs, func(ib *IssueBlocker) dto.IssueBlockerLight { return *ib.ToLightDTO() }),
 		BlockedIssuesIDs:    utils.SliceToSlice(&i.BlockedIssuesIDs, func(ib *IssueBlocker) dto.IssueBlockerLight { return *ib.ToLightDTO() }),
 		Sprints:             utils.SliceToSlice(i.Sprints, func(t *Sprint) dto.SprintLight { return *t.ToLightDTO() }),
+		EstimateTime:        i.EstimateTime,
+		WorklogSum:          i.WorklogSum,
+		RemainingTime:       i.RemainingTime(),
 		SubIssuesCount:      int(i.SubIssuesCount),
 		LinkCount:           int(i.LinkCount),
 		AttachmentCount:     int(i.AttachmentCount),
@@ -408,7 +446,7 @@ func (i *Issue) ToDTO() *dto.Issue {
 // Возвращает:
 //   - []string: список строк, представляющих имена полей, которые можно обновлять.
 func (Issue) FieldsAllowedForUpdate() []string {
-	return []string{"name", "priority", "target_date", "start_date", "completed_at", "parent_id", "state_id", "description_html", "description_stripped", "description_type", "description_json", "completed_at", "estimate_point", "issue_type_id", "updated_at", "updated_by_id", "draft", "sort_order"}
+	return []string{"name", "priority", "target_date", "start_date", "completed_at", "parent_id", "state_id", "description_html", "description_stripped", "description_type", "description_json", "completed_at", "issue_type_id", "estimate_time", "updated_at", "updated_by_id", "draft", "sort_order"}
 }
 
 // BeforeSave - проверяет, какие поля можно обновлять в Issue. Возвращает список разрешенных полей для обновления.
@@ -422,7 +460,7 @@ func (Issue) FieldsAllowedForAllUpdate() []string {
 	return []string{"state_id", "completed_at", "updated_at", "updated_by_id"}
 }
 
-// FieldsAllowedForRelationsUpdate - список полей, доступных для обновления исполнителю задачи (связи родитель/ребёнок в дополнение к общим полям).
+// FieldsAllowedForRelationsUpdate - список полей, доступных для обновления исполнителю задачи (связи родитель/ребёнок и оценка времени в дополнение к общим полям).
 //
 // Параметры:
 //   - Нет
@@ -430,7 +468,7 @@ func (Issue) FieldsAllowedForAllUpdate() []string {
 // Возвращает:
 //   - []string: список строк, представляющих имена полей, которые можно обновлять.
 func (issue Issue) FieldsAllowedForRelationsUpdate() []string {
-	return append(issue.FieldsAllowedForAllUpdate(), "parent_id", "sort_order")
+	return append(issue.FieldsAllowedForAllUpdate(), "parent_id", "sort_order", "estimate_time")
 }
 
 var issueRefRegexp = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*)-(\d+)$`)
@@ -500,7 +538,7 @@ func (iwc *IssueWithCount) ToDTO() *dto.IssueWithCount {
 // Используется для экономии токенов при передаче данных LLM через MCP протокол
 func (iwc *IssueWithCount) ToMCP() string {
 	if iwc == nil {
-		return "| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |"
+		return "| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |"
 	}
 
 	i := &iwc.Issue
@@ -622,11 +660,20 @@ func (iwc *IssueWithCount) ToMCP() string {
 	linkedIssues := fmt.Sprintf("%d", iwc.LinkedIssuesCount)
 	comments := fmt.Sprintf("%d", iwc.CommentsCount)
 
-	return fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |",
+	// Учёт времени, минуты: без оценки нет и остатка.
+	estimate, remaining := "-", "-"
+	if i.EstimateTime != nil {
+		estimate = strconv.Itoa(*i.EstimateTime)
+		remaining = strconv.Itoa(*i.RemainingTime())
+	}
+	spent := strconv.Itoa(i.WorklogSum)
+
+	return fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |",
 		id, name, status, priority, assignees, watchers, author,
 		createdAt, targetDate, startDate, completedAt,
 		parent, blockerCount, blockedByCount,
-		subIssues, links, attachments, linkedIssues, comments)
+		subIssues, links, attachments, linkedIssues, comments,
+		estimate, spent, remaining)
 }
 
 // TableName возвращает имя таблицы, соответствующее текущему типу сущности. Используется для определения имени таблицы при взаимодействии с базой данных.

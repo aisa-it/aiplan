@@ -1345,6 +1345,16 @@ func migrateIssueMove(issue IssueCheckResult, user dao.User, tx *gorm.DB, idsMap
 		}
 	}
 
+	// Записи работ уходят в проект вместе с задачей. UpdateColumn: перенос —
+	// не правка записи, её updated_at не меняется.
+	{
+		if err := tx.Model(&dao.Worklog{}).
+			Where("issue_id = ?", srcIssue.ID).
+			UpdateColumn("project_id", issue.TargetProject.ID).Error; err != nil {
+			return err
+		}
+	}
+
 	// Links
 	{
 		if err := tx.Model(&dao.IssueLink{}).

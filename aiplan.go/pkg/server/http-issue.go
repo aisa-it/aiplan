@@ -815,6 +815,19 @@ func (s *Services) updateIssue(c echo.Context) error {
 		}
 	}
 
+	// Оценка: null очищает, число — минуты. Поле вне запроса оценку не трогает.
+	if raw, ok := data["estimate_time"]; ok {
+		estimate, valid := dao.IssueEstimateTimeFromJSON(raw)
+		if !valid {
+			return EErrorDefined(c, apierrors.ErrIssueEstimateTime)
+		}
+		if estimate == nil {
+			data["estimate_time"] = nil
+		} else {
+			data["estimate_time"] = *estimate
+		}
+	}
+
 	var unpinTask bool
 	if parentId, ok := data["parent"]; ok {
 		if parentId != nil {

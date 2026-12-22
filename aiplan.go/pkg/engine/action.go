@@ -105,7 +105,6 @@ const (
 	ActionProjectRulesManage Action = "project.rules.manage"
 
 	ActionProjectLabelManage      Action = "project.label.manage"
-	ActionProjectEstimateManage   Action = "project.estimate.manage"
 	ActionProjectTemplateManage   Action = "project.template.manage"
 	ActionProjectPropertyManage   Action = "project.property.manage"
 	ActionProjectDictionaryView   Action = "project.dictionary.view"

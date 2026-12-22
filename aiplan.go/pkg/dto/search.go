@@ -43,6 +43,12 @@ type SearchLightweightIssue struct {
 	NameHighlighted string `json:"name_highlighted,omitempty"`
 	DescHighlighted string `json:"desc_highlighted,omitempty"`
 
+	// Учёт времени, минуты: оценка (null — нет), затрачено, остаток (null без оценки,
+	// отрицательный при перерасходе).
+	EstimateTime  *int `json:"estimate_time" extensions:"x-nullable"`
+	WorklogSum    int  `json:"worklog_sum"`
+	RemainingTime *int `json:"remaining_time" extensions:"x-nullable"`
+
 	LLMContent bool `gorm:"llm_content"`
 }
 

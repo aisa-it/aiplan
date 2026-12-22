@@ -37,8 +37,6 @@ type WorkspaceBackup struct {
 	States           []dao.State           `importOrder:"4"`
 	Issues           []dao.Issue           `importOrder:"4"`
 
-	EstimatePoints []dao.EstimatePoint `importOrder:"4"`
-
 	//FileAssets []dao.FileAsset `importOrder:"4"`
 
 	Labels []dao.Label `importOrder:"4"`
@@ -54,8 +52,6 @@ type WorkspaceBackup struct {
 	IssueLabels     []dao.IssueLabel    `importOrder:"5"`
 	IssueLinks      []dao.IssueLink     `importOrder:"5"`
 	IssueProperties []dao.IssueProperty `importOrder:"5"`
-
-	Estimates []dao.Estimate `importOrder:"5"`
 }
 
 func (s *Services) AddBackupServices(g *echo.Group) {

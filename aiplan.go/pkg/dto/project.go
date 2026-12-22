@@ -99,29 +99,6 @@ type ProjectFavorites struct {
 	Project   *ProjectLight `json:"project_detail,omitempty" extensions:"x-nullable"`
 }
 
-type Estimate struct {
-	Id          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-
-	ProjectId uuid.UUID       `json:"project_id"`
-	Project   *ProjectLight   `json:"project_detail" extensions:"x-nullable"`
-	Points    []EstimatePoint `json:"points"`
-}
-
-type EstimatePoint struct {
-	Id          uuid.UUID `json:"id"`
-	Key         int       `json:"key"`
-	Description string    `json:"description"`
-	Value       string    `json:"value"`
-
-	EstimateId uuid.UUID `json:"estimate"`
-	Estimate   *Estimate `json:"estimate_detail" extensions:"x-nullable"`
-
-	ProjectId uuid.UUID     `json:"project"`
-	Project   *ProjectLight `json:"project_detail" extensions:"x-nullable"`
-}
-
 type RulesLog struct {
 	Id        uuid.UUID `json:"id"`
 	CreatedAt time.Time `json:"created_at"`

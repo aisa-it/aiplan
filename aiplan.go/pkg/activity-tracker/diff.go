@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -354,6 +355,12 @@ func formatValueToString(v interface{}) string {
 			return ""
 		}
 		return *ptrStr
+	}
+	if ptrInt, ok := v.(*int); ok {
+		if ptrInt == nil {
+			return ""
+		}
+		return strconv.Itoa(*ptrInt)
 	}
 	if targetDate, ok := v.(*types.TargetDateTimeZ); ok {
 		if targetDate == nil {

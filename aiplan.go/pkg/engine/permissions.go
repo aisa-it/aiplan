@@ -94,7 +94,7 @@ var (
 			ActionProjectArchive, ActionProjectStats, ActionProjectActivity,
 			ActionProjectMemberView, ActionProjectMemberManage, ActionProjectStateManage,
 			ActionProjectIssueTypeManage,
-			ActionProjectRulesManage, ActionProjectLabelManage, ActionProjectEstimateManage,
+			ActionProjectRulesManage, ActionProjectLabelManage,
 			ActionProjectTemplateManage, ActionProjectPropertyManage,
 			ActionProjectDictionaryView, ActionProjectDictionaryManage, ActionProjectViewManage,
 			ActionProjectJoin, ActionProjectSelfSettings, ActionProjectSelfView, ActionProjectRulesLogView,

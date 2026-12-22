@@ -178,7 +178,6 @@ var (
 	ErrProjectIsPrivate                  = DefinedError{Code: 3015, StatusCode: http.StatusForbidden, Err: "this is a private project %s", RuErr: "У вас недостаточно прав доступа к выбранному проекту %s"}
 	ErrTagAlreadyExists                  = DefinedError{Code: 3016, StatusCode: http.StatusConflict, Err: "tag already exists in this project", RuErr: "Тег с таким именем и цветом уже создан в проекте"}
 	ErrAlreadyImportingProject           = DefinedError{Code: 3017, StatusCode: http.StatusConflict, Err: "you are already importing another project", RuErr: "Вы уже импортируете другой проект"}
-	ErrEstimatePointsRequired            = DefinedError{Code: 3018, StatusCode: http.StatusBadRequest, Err: "estimate points are required", RuErr: "Необходимо указать оценочные баллы"}
 	ErrInvalidProjectViewProps           = DefinedError{Code: 3019, StatusCode: http.StatusBadRequest, Err: "invalid project view properties %s", RuErr: "Указаны некорректные параметры настроек проекта (%s)"}
 	ErrProjectMemberNotFound             = DefinedError{Code: 3020, StatusCode: http.StatusBadRequest, Err: "project member not found", RuErr: "Участник проекта не найден"}
 	ErrProjectNotFound                   = DefinedError{Code: 3021, StatusCode: http.StatusNotFound, Err: "project not found", RuErr: "Проект не найден"}
@@ -269,6 +268,7 @@ var (
 	ErrLabelNotEmptyCannotDelete       = DefinedError{Code: 4026, StatusCode: http.StatusBadRequest, Err: "the label is not empty, only empty label can be deleted", RuErr: "Удаление тега, установленного для задачи, невозможно"}
 	ErrAQLQueryRequired                = DefinedError{Code: 4027, StatusCode: http.StatusBadRequest, Err: "aql query is required", RuErr: "Не передан запрос AQL"}
 	ErrAQLQuery                        = DefinedError{Code: 4028, StatusCode: http.StatusBadRequest, Err: "invalid aql query", RuErr: "Ошибка в запросе AQL"}
+	ErrIssueEstimateTime               = DefinedError{Code: 4029, StatusCode: http.StatusBadRequest, Err: "estimate must be a whole number of minutes from 0 to 600000 or null", RuErr: "Оценка задаётся целым числом минут от 0 до 600 000 или пустым значением"}
 	ErrForbiddenState                  = DefinedError{Code: 4100, StatusCode: http.StatusBadRequest, Err: "state-flow blocks this change", RuErr: "Попытка установить статус не соответствующий бизнес-процессу"}
 
 	// 45** - property template errors

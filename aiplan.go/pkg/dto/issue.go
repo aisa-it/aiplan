@@ -105,7 +105,6 @@ type Issue struct {
 	DescriptionStripped *string         `json:"description_stripped" extensions:"x-nullable"`
 	DescriptionType     int             `json:"description_type"`
 	DescriptionJSON     editor.Document `json:"description_json"`
-	EstimatePoint       int             `json:"estimate_point"`
 	Draft               bool            `json:"draft"`
 	Pinned              bool            `json:"pinned"`
 	LLMContent          bool            `json:"llm_content"`
@@ -124,6 +123,13 @@ type Issue struct {
 	BlockerIssuesIDs []IssueBlockerLight `json:"blocker_issues,omitempty"`
 	BlockedIssuesIDs []IssueBlockerLight `json:"blocked_issues,omitempty" `
 	Sprints          []SprintLight       `json:"sprints"`
+
+	// Учёт времени, минуты. EstimateTime: null — оценки нет, 0 — значащий ноль.
+	// WorklogSum и RemainingTime считает сервер, из запроса они не читаются.
+	// RemainingTime — оценка минус затрачено: отрицательный при перерасходе, null без оценки.
+	EstimateTime  *int `json:"estimate_time" extensions:"x-nullable"`
+	WorklogSum    int  `json:"worklog_sum"`
+	RemainingTime *int `json:"remaining_time" extensions:"x-nullable"`
 
 	SubIssuesCount    int `json:"sub_issues_count"`
 	LinkCount         int `json:"link_count"`

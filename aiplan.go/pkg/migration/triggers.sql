@@ -30,7 +30,7 @@ ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS "hash" bytea GENERATED ALWAYS AS
 -- в формулу, после PATCH «не сохраняется» — БД обновлена, а клиент вечно получает 304 со
 -- старым кешем. Новое клиентское поле проекта ОБЯЗАНО попадать в этот список (BAK-371).
 ALTER TABLE projects DROP COLUMN IF EXISTS "hash";
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS "hash" bytea GENERATED ALWAYS AS (row_hash(name, public::text, identifier, project_lead_id::text, emoji::text, coalesce(cover_image, ''), coalesce(estimate_id, ''), coalesce(rules_script, ''), issue_deletion_allowed::text, member_attachments_allowed::text, member_properties_allowed::text, admin_rules_enforced::text, (deleted_at is null)::text)) STORED;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS "hash" bytea GENERATED ALWAYS AS (row_hash(name, public::text, identifier, project_lead_id::text, emoji::text, coalesce(cover_image, ''), coalesce(rules_script, ''), issue_deletion_allowed::text, member_attachments_allowed::text, member_properties_allowed::text, admin_rules_enforced::text, (deleted_at is null)::text)) STORED;
 
 ALTER TABLE states DROP COLUMN IF EXISTS "hash";
 ALTER TABLE states ADD COLUMN IF NOT EXISTS "hash" bytea GENERATED ALWAYS AS (row_hash(name, description, color, "group", "default"::text, sequence::text, COALESCE(immutable_array_to_string(from_states::text[], ','), ''))) STORED;
@@ -702,6 +702,60 @@ CREATE OR REPLACE TRIGGER sync_issue_comments_count
     ON issue_comments
     FOR EACH ROW
     EXECUTE PROCEDURE sync_issue_comments_count();
+
+-- worklog_sum: сумма минут записей работ задачи, триггер на worklogs.
+-- Разовое заполнение — только при первом создании триггера.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'sync_issue_worklog_sum'
+          AND tgrelid = 'worklogs'::regclass
+          AND NOT tgisinternal
+    ) THEN
+        UPDATE issues i SET worklog_sum = w.total
+        FROM (SELECT issue_id, sum(spent_minutes) AS total FROM worklogs GROUP BY issue_id) w
+        WHERE i.id = w.issue_id AND i.worklog_sum IS DISTINCT FROM w.total;
+    END IF;
+END $$;
+
+-- Сумма отбирается по всем трём колонкам строки: так запрос попадает в индекс
+-- worklogs_workspace_project_issue_idx целиком. Верно, пока записи работ лежат в
+-- проекте своей задачи; перенос задачи переносит и их, а смена одного лишь
+-- проекта сумму не меняет — на ней триггер выходит сразу.
+CREATE OR REPLACE FUNCTION sync_issue_worklog_sum()
+    RETURNS TRIGGER
+    LANGUAGE PLPGSQL
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND NEW.issue_id IS NOT DISTINCT FROM OLD.issue_id
+       AND NEW.spent_minutes IS NOT DISTINCT FROM OLD.spent_minutes THEN
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND NEW.issue_id IS DISTINCT FROM OLD.issue_id) THEN
+        UPDATE issues SET worklog_sum =
+            (SELECT COALESCE(sum(spent_minutes), 0) FROM worklogs
+             WHERE workspace_id = OLD.workspace_id AND project_id = OLD.project_id AND issue_id = OLD.issue_id)
+            WHERE id = OLD.issue_id;
+    END IF;
+
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        UPDATE issues SET worklog_sum =
+            (SELECT COALESCE(sum(spent_minutes), 0) FROM worklogs
+             WHERE workspace_id = NEW.workspace_id AND project_id = NEW.project_id AND issue_id = NEW.issue_id)
+            WHERE id = NEW.issue_id;
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER sync_issue_worklog_sum
+    AFTER INSERT OR UPDATE OR DELETE
+    ON worklogs
+    FOR EACH ROW
+    EXECUTE PROCEDURE sync_issue_worklog_sum();
 
 -- ============================================================================
 -- Уведомление об изменении состава workspace_summary:

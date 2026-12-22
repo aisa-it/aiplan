@@ -33,6 +33,7 @@ type IssueSnapshot struct {
 	TargetDate   opt.Field[*types.TargetDateTimeZ] `act:"field:target_date;kind:scalar"`
 	StartDate    opt.Field[*types.TargetDateTimeZ] `act:"field:start_date;kind:scalar"`
 	CompletedAt  opt.Field[*types.TargetDateTimeZ] `act:"field:completed_at;kind:scalar"`
+	EstimateTime opt.Field[*int]                   `act:"field:estimate_time;kind:scalar"`
 	Parent       opt.Field[EntityRef]              `act:"field:parent;kind:scalar;preserve_id:true;linked_field:sub_issue"`
 	BlockerList  opt.Field[[]EntityRef]            `act:"field:blocking;kind:collection;preserve_id:true;linked_field:blocks"`
 	BlockedList  opt.Field[[]EntityRef]            `act:"field:blocks;kind:collection;preserve_id:true;linked_field:blocking"`
@@ -59,16 +60,17 @@ func (i IssueSnapshot) GetField() actField.ActivityField {
 }
 func IssueToSnapshot(i dao.Issue, extraSubIssues ...dao.Issue) IssueSnapshot {
 	return IssueSnapshot{
-		ID:          i.ID,
-		Name:        opt.Some(i.Name),
-		Description: opt.Some(i.DescriptionHtml),
-		Priority:    opt.Some(PtrToStr(i.Priority)),
-		TargetDate:  opt.Some(i.TargetDate),
-		StartDate:   opt.Some(i.StartDate),
-		CompletedAt: opt.Some(i.CompletedAt),
-		Assignees:   opt.Some(utils.SliceToSlice(i.Assignees, func(t *dao.User) EntityRef { return daoToEntityRef(t) })),
-		Watchers:    opt.Some(utils.SliceToSlice(i.Watchers, func(t *dao.User) EntityRef { return daoToEntityRef(t) })),
-		State:       opt.Some(daoToEntityRef(i.State)),
+		ID:           i.ID,
+		Name:         opt.Some(i.Name),
+		Description:  opt.Some(i.DescriptionHtml),
+		Priority:     opt.Some(PtrToStr(i.Priority)),
+		TargetDate:   opt.Some(i.TargetDate),
+		StartDate:    opt.Some(i.StartDate),
+		CompletedAt:  opt.Some(i.CompletedAt),
+		EstimateTime: opt.Some(i.EstimateTime),
+		Assignees:    opt.Some(utils.SliceToSlice(i.Assignees, func(t *dao.User) EntityRef { return daoToEntityRef(t) })),
+		Watchers:     opt.Some(utils.SliceToSlice(i.Watchers, func(t *dao.User) EntityRef { return daoToEntityRef(t) })),
+		State:        opt.Some(daoToEntityRef(i.State)),
 		IssueType: func() opt.Field[EntityRef] {
 			if i.IssueTypeId.Valid && i.IssueType != nil {
 				return opt.Some(EntityRef{

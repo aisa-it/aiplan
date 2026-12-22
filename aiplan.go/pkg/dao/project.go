@@ -63,7 +63,6 @@ type Project struct {
 	Emoji                int32            `json:"emoji,string" gorm:"default:127773"`
 	LogoId               uuid.NullUUID    `json:"logo"`
 	CoverImage           *string          `json:"cover_image" extensions:"x-nullable"`
-	EstimateId           *string          `json:"estimate" extensions:"x-nullable"`
 	RulesScript          *string          `json:"rules_script" extensions:"x-nullable"`
 	HideFields           types.HideFields `json:"hide_fields" gorm:"type:jsonb"`
 	IssueDeletionAllowed bool             `json:"issue_deletion_allowed" gorm:"default:true"`
@@ -438,12 +437,6 @@ func (project *Project) BeforeDelete(tx *gorm.DB) error {
 	if err := tx.Unscoped().Where("project_id = ?", project.ID).Delete(&Label{}).Error; err != nil {
 		return err
 	}
-	if err := tx.Unscoped().Where("project_id = ?", project.ID).Delete(&EstimatePoint{}).Error; err != nil {
-		return err
-	}
-	if err := tx.Unscoped().Where("project_id = ?", project.ID).Delete(&Estimate{}).Error; err != nil {
-		return err
-	}
 	if err := tx.Unscoped().Where("project_id = ?", project.ID).Delete(&ActivityEvent{}).Error; err != nil {
 		return err
 	}
@@ -773,120 +766,6 @@ func GetAllUserProjects(db *gorm.DB, user User) ([]Project, error) {
 
 	return ret, err
 }
-
-type Estimate struct {
-	// created_at timestamp with time zone IS_NULL:NO
-	CreatedAt time.Time `json:"created_at"`
-	// updated_at timestamp with time zone IS_NULL:NO
-	UpdatedAt time.Time `json:"updated_at"`
-	// id uuid IS_NULL:NO
-	Id uuid.UUID `json:"id" gorm:"type:uuid;primaryKey"`
-	// name character varying IS_NULL:NO
-	Name string `json:"name"`
-	// description text IS_NULL:NO
-	Description string `json:"description"`
-	// created_by_id uuid IS_NULL:YES
-	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
-	CreatedById uuid.NullUUID `json:"created_by_id,omitempty" gorm:"type:uuid" extensions:"x-nullable"`
-	// project_id uuid IS_NULL:NO
-	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
-	ProjectId uuid.UUID `json:"project_id" gorm:"type:uuid"`
-	// updated_by_id uuid IS_NULL:YES
-	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
-	UpdatedById uuid.NullUUID `json:"updated_by_id,omitempty" gorm:"type:uuid" extensions:"x-nullable"`
-	// workspace_id uuid IS_NULL:NO
-	WorkspaceId uuid.UUID `json:"workspace_id" gorm:"type:uuid"`
-
-	Workspace *Workspace      `json:"workspace_detail" gorm:"foreignKey:WorkspaceId" extensions:"x-nullable"`
-	Project   *Project        `json:"project_detail" gorm:"foreignKey:ProjectId" extensions:"x-nullable"`
-	Points    []EstimatePoint `json:"points" gorm:"foreignKey:estimate_id"`
-	CreatedBy *User           `json:"created_by_detail" gorm:"foreignKey:CreatedById;references:ID;belongsTo" extensions:"x-nullable"`
-	UpdatedBy *User           `json:"updated_by_detail" gorm:"foreignKey:UpdatedById;references:ID;belongsTo" extensions:"x-nullable"`
-}
-
-// TableName возвращает имя таблицы базы данных, соответствующей данному типу модели. Используется для взаимодействия с базой данных через ORM (GORM). Применяется для определения имени таблицы, в которой хранятся данные модели.
-func (Estimate) TableName() string { return "estimates" }
-
-// ToDTO преобразует объект Estimate в его упрощенную версию (EstimateLight). Используется для возврата только необходимых данных, без необходимости загрузки всех полей.
-//
-// Параметры:
-//   - e: объект Estimate, который нужно преобразовать.
-//
-// Возвращает:
-//   - *dto.Estimate: упрощенная версия объекта Estimate.
-func (e *Estimate) ToDTO() *dto.Estimate {
-	if e == nil {
-		return nil
-	}
-	return &dto.Estimate{
-		Id:          e.Id,
-		Name:        e.Name,
-		Description: e.Description,
-		ProjectId:   e.ProjectId,
-		Project:     e.Project.ToLightDTO(),
-		Points:      utils.SliceToSlice(&e.Points, func(ep *EstimatePoint) dto.EstimatePoint { return *ep.ToDTO() }),
-	}
-}
-
-type EstimatePoint struct {
-	// created_at timestamp with time zone IS_NULL:NO
-	CreatedAt time.Time `json:"created_at"`
-	// updated_at timestamp with time zone IS_NULL:NO
-	UpdatedAt time.Time `json:"updated_at"`
-	// id uuid IS_NULL:NO
-	Id uuid.UUID `json:"id" gorm:"type:uuid;primaryKey"`
-	// key integer IS_NULL:NO
-	Key int `json:"key"`
-	// description text IS_NULL:NO
-	Description string `json:"description"`
-	// value character varying IS_NULL:NO
-	Value string `json:"value"`
-	// created_by_id uuid IS_NULL:YES
-	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
-	CreatedById uuid.NullUUID `json:"created_by,omitempty" gorm:"type:uuid" extensions:"x-nullable"`
-	// estimate_id uuid IS_NULL:NO
-	EstimateId uuid.UUID `json:"estimate" gorm:"type:uuid"`
-	// project_id uuid IS_NULL:NO
-	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
-	ProjectId uuid.UUID `json:"project" gorm:"type:uuid"`
-	// updated_by_id uuid IS_NULL:YES
-	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
-	UpdatedById uuid.NullUUID `json:"-" gorm:"type:uuid" extensions:"x-nullable"`
-	// workspace_id uuid IS_NULL:NO
-	WorkspaceId uuid.UUID `json:"workspace" gorm:"type:uuid"`
-
-	Workspace *Workspace `json:"workspace_detail" gorm:"foreignKey:WorkspaceId" extensions:"x-nullable"`
-	Project   *Project   `json:"project_detail" gorm:"foreignKey:ProjectId" extensions:"x-nullable"`
-	Estimate  *Estimate  `json:"estimate_detail" gorm:"foreignKey:EstimateId" extensions:"x-nullable"`
-	CreatedBy *User      `json:"created_by_detail" gorm:"foreignKey:CreatedById;references:ID;belongsTo" extensions:"x-nullable"`
-	UpdatedBy *User      `json:"updated_by_detail" gorm:"foreignKey:UpdatedById;references:ID;belongsTo" extensions:"x-nullable"`
-}
-
-// ToDTO преобразует объект EstimatePoint в его упрощенную версию (EstimateLight). Используется для возврата только необходимых данных, без необходимости загрузки всех полей.
-//
-// Параметры:
-//   - ep: объект EstimatePoint, который нужно преобразовать.
-//
-// Возвращает:
-//   - *dto.EstimatePoint: упрощенная версия объекта EstimatePoint.
-func (ep *EstimatePoint) ToDTO() *dto.EstimatePoint {
-	if ep == nil {
-		return nil
-	}
-	return &dto.EstimatePoint{
-		Id:          ep.Id,
-		Key:         ep.Key,
-		Description: ep.Description,
-		Value:       ep.Value,
-		EstimateId:  ep.EstimateId,
-		Estimate:    ep.Estimate.ToDTO(),
-		ProjectId:   ep.ProjectId,
-		Project:     ep.Project.ToLightDTO(),
-	}
-}
-
-// TableName возвращает имя таблицы базы данных, соответствующей данному типу модели. Используется для взаимодействия с базой данных через ORM (GORM). Применяется для определения имени таблицы, в которой хранятся данные модели.
-func (EstimatePoint) TableName() string { return "estimate_points" }
 
 type ImportedProject struct {
 	Id                uuid.UUID `gorm:"type:uuid;primaryKey"`

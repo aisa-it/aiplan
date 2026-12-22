@@ -159,15 +159,6 @@ func (s *Services) AddProjectServices(g *echo.Group) {
 	s.workspaceRoute(workspaceGroup, http.MethodPost, "/user-favorite-projects/", engine.ActionWorkspaceSelfSettings, s.addProjectToFavorites)
 	s.workspaceRoute(workspaceGroup, http.MethodDelete, "/user-favorite-projects/:projectId/", engine.ActionWorkspaceSelfSettings, s.removeProjectFromFavorites)
 
-	s.projectRoute(projectGroup, http.MethodGet, "/project-estimates/", engine.ActionProjectView, s.getProjectEstimatePointsList)
-
-	s.projectRoute(projectGroup, http.MethodGet, "/estimates/", engine.ActionProjectView, s.getProjectEstimatesList)
-	s.projectRoute(projectGroup, http.MethodPost, "/estimates/", engine.ActionProjectEstimateManage, s.createProjectEstimate)
-
-	s.projectRoute(projectGroup, http.MethodGet, "/estimates/:estimateId/", engine.ActionProjectView, s.getProjectEstimate)
-	s.projectRoute(projectGroup, http.MethodPatch, "/estimates/:estimateId/", engine.ActionProjectEstimateManage, s.updateProjectEstimate)
-	s.projectRoute(projectGroup, http.MethodDelete, "/estimates/:estimateId/", engine.ActionProjectEstimateManage, s.deleteProjectEstimate)
-
 	s.projectRoute(projectGroup, http.MethodPost, "/issues/", engine.ActionIssueCreate, s.createIssue)
 	s.projectRoute(projectGroup, http.MethodPost, "/issues/search/", engine.ActionIssueSearch, s.getIssueList)
 
@@ -1507,281 +1498,6 @@ func (s *Services) removeProjectFromFavorites(c echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// ############# Identifier methods ###################
-
-// getProjectEstimatePointsList godoc
-// Deprecated
-// @ Deprecated
-func (s *Services) getProjectEstimatePointsList(c echo.Context) error {
-	// @id getProjectEstimatePointsList
-	// @Summary Проекты: получение значений оценок для проекта
-	// @Description Возвращает список оценок для указанного проекта
-	// @Tags Projects
-	// @Security ApiKeyAuth
-	// @Param workspaceSlug path string true "Slug рабочего пространства"
-	// @Param projectId path string true "ID проекта"
-	// @Success 200 {array} dto.EstimatePoint "Список значений оценок"
-	// @Failure 404 {object} apierrors.DefinedError "Проект не найден"
-	// @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
-	// @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/project-estimates [get]
-	apiContext := apicontext.GetContext(c)
-	project := apiContext.GetProject()
-	if apiContext.Error() != nil {
-		return EError(c, apiContext.Error())
-	}
-
-	estimatePoints := make([]dao.EstimatePoint, 0)
-	if project.EstimateId != nil {
-		if err := s.DB(c).
-			Where("project_id = ?", project.ID).
-			Where("estimate_id = ?", project.EstimateId).
-			Find(&estimatePoints).Error; err != nil {
-			return EError(c, err)
-		}
-	}
-	return c.JSON(
-		http.StatusOK,
-		utils.SliceToSlice(&estimatePoints, func(ep *dao.EstimatePoint) dto.EstimatePoint { return *ep.ToDTO() }),
-	)
-}
-
-// getProjectEstimatesList godoc
-// Deprecated
-// @ Deprecated
-func (s *Services) getProjectEstimatesList(c echo.Context) error {
-	// @id getProjectEstimatesList
-	// @Summary Проекты: получение списка оценок проекта
-	// @Description Возвращает все оценки, связанные с проектом
-	// @Tags Projects
-	// @Security ApiKeyAuth
-	// @Param workspaceSlug path string true "Slug рабочего пространства"
-	// @Param projectId path string true "ID проекта"
-	// @Success 200 {array} dto.Estimate "Список оценок проекта"
-	// @Failure 404 {object} apierrors.DefinedError "Проект не найден"
-	// @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
-	// @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/estimates [get]
-	apiContext := apicontext.GetContext(c)
-	project := apiContext.GetProject()
-	if apiContext.Error() != nil {
-		return EError(c, apiContext.Error())
-	}
-
-	var estimates []dao.Estimate
-	if err := s.DB(c).
-		Preload(clause.Associations).
-		Where("project_id = ?", project.ID).
-		Find(&estimates).Error; err != nil {
-		return EError(c, err)
-	}
-
-	return c.JSON(
-		http.StatusOK,
-		utils.SliceToSlice(&estimates, func(e *dao.Estimate) dto.Estimate { return *e.ToDTO() }),
-	)
-}
-
-// createProjectEstimate godoc
-// Deprecated
-// @ Deprecated
-func (s *Services) createProjectEstimate(c echo.Context) error {
-	// @id createProjectEstimate
-	// @Summary Проекты: создание новой оценки для проекта
-	// @Description Создает оценку и связанные значения для указанного проекта
-	// @Tags Projects
-	// @Security ApiKeyAuth
-	// @Accept json
-	// @Produce json
-	// @Param workspaceSlug path string true "Slug рабочего пространства"
-	// @Param projectId path string true "ID проекта"
-	// @Param data body EstimatePayload true "Данные оценки"
-	// @Success 201 {object} EstimatePayloadResponse "Созданная оценка с точками"
-	// @Failure 400 {object} apierrors.DefinedError "Неверные данные или недостаточно точек оценки"
-	// @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
-	// @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/estimates [post]
-	apiContext := apicontext.GetContext(c)
-	project := apiContext.GetProject()
-	if apiContext.Error() != nil {
-		return EError(c, apiContext.Error())
-	}
-	user := apiContext.GetUser()
-
-	var data EstimatePayload
-	if err := c.Bind(&data); err != nil {
-		return EError(c, err)
-	}
-
-	if len(data.EstimatePoints) < 1 || len(data.EstimatePoints) > 8 {
-		return EErrorDefined(c, apierrors.ErrEstimatePointsRequired)
-	}
-
-	userID := uuid.NullUUID{UUID: user.ID, Valid: true}
-	data.Estimate.Id = dao.GenUUID()
-	data.Estimate.CreatedAt = time.Now()
-	data.Estimate.CreatedById = userID
-	data.Estimate.UpdatedAt = time.Now()
-	data.Estimate.UpdatedById = userID
-	data.Estimate.WorkspaceId = project.WorkspaceId
-	data.Estimate.ProjectId = project.ID
-
-	if err := s.DB(c).Create(&data.Estimate).Error; err != nil {
-		return EError(c, err)
-	}
-
-	for i := 0; i < len(data.EstimatePoints); i++ {
-		data.EstimatePoints[i].Id = dao.GenUUID()
-		data.EstimatePoints[i].CreatedAt = time.Now()
-		data.EstimatePoints[i].CreatedById = userID
-		data.EstimatePoints[i].UpdatedAt = time.Now()
-		data.EstimatePoints[i].UpdatedById = userID
-		data.EstimatePoints[i].WorkspaceId = project.WorkspaceId
-		data.EstimatePoints[i].ProjectId = project.ID
-		data.EstimatePoints[i].EstimateId = data.Estimate.Id
-	}
-
-	if err := s.DB(c).CreateInBatches(&data.EstimatePoints, 10).Error; err != nil {
-		return EError(c, err)
-	}
-	resp := EstimatePayloadResponse{
-		Estimate:       data.Estimate.ToDTO(),
-		EstimatePoints: utils.SliceToSlice(&data.EstimatePoints, func(ep *dao.EstimatePoint) dto.EstimatePoint { return *ep.ToDTO() }),
-	}
-	return c.JSON(http.StatusCreated, resp)
-}
-
-// getProjectEstimate godoc
-// Deprecated
-// @ Deprecated
-func (s *Services) getProjectEstimate(c echo.Context) error {
-	// @id getProjectEstimate
-	// @Summary Проекты: получение информации об оценке
-	// @Description Возвращает данные по оценке проекта по ее ID
-	// @Tags Projects
-	// @Security ApiKeyAuth
-	// @Param workspaceSlug path string true "Slug рабочего пространства"
-	// @Param projectId path string true "ID проекта"
-	// @Param estimateId path string true "ID оценки"
-	// @Success 200 {object} dto.Estimate "Информация об оценке"
-	// @Failure 404 {object} apierrors.DefinedError "Оценка не найдена"
-	// @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
-	// @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/estimates/{estimateId} [get]
-	apiContext := apicontext.GetContext(c)
-	project := apiContext.GetProject()
-	if apiContext.Error() != nil {
-		return EError(c, apiContext.Error())
-	}
-	estimateId := c.Param("estimateId")
-
-	var estimate dao.Estimate
-	if err := s.DB(c).
-		Preload(clause.Associations).
-		Where("project_id = ?", project.ID).
-		Where("estimates.id = ?", estimateId).
-		Find(&estimate).Error; err != nil {
-		return EError(c, err)
-	}
-
-	return c.JSON(http.StatusOK, estimate.ToDTO())
-}
-
-// updateProjectEstimate godoc
-// Deprecated
-// @ Deprecated
-func (s *Services) updateProjectEstimate(c echo.Context) error {
-	// @id updateProjectEstimate
-	// @Summary Проекты: обновление существующей оценки проекта
-	// @Description Обновляет оценку проекта и значения, связанные с ней
-	// @Tags Projects
-	// @Security ApiKeyAuth
-	// @Accept json
-	// @Produce json
-	// @Param workspaceSlug path string true "Slug рабочего пространства"
-	// @Param projectId path string true "ID проекта"
-	// @Param estimateId path string true "ID оценки"
-	// @Param data body EstimatePayload true "Данные для обновления оценки"
-	// @Success 200 {object} EstimatePayloadResponse "Обновленная оценка и точки"
-	// @Failure 400 {object} apierrors.DefinedError "Неверные данные оценки"
-	// @Failure 404 {object} apierrors.DefinedError "Оценка не найдена"
-	// @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
-	// @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/estimates/{estimateId} [patch]
-	apiContext := apicontext.GetContext(c)
-	project := apiContext.GetProject()
-	if apiContext.Error() != nil {
-		return EError(c, apiContext.Error())
-	}
-	estimateId := c.Param("estimateId")
-
-	var estimate dao.Estimate
-	if err := s.DB(c).
-		Preload("Points").
-		Where("project_id = ?", project.ID).
-		Where("estimates.id = ?", estimateId).
-		Find(&estimate).Error; err != nil {
-		return EError(c, err)
-	}
-
-	var data EstimatePayload
-
-	data.Estimate = estimate
-	data.EstimatePoints = estimate.Points
-
-	if err := c.Bind(&data); err != nil {
-		return EError(c, err)
-	}
-
-	data.Estimate.Workspace = nil
-	if err := s.DB(c).Save(&data.Estimate).Error; err != nil {
-		return EError(c, err)
-	}
-
-	if err := s.DB(c).Save(&data.EstimatePoints).Error; err != nil {
-		return EError(c, err)
-	}
-
-	resp := EstimatePayloadResponse{
-		Estimate:       data.Estimate.ToDTO(),
-		EstimatePoints: utils.SliceToSlice(&data.EstimatePoints, func(ep *dao.EstimatePoint) dto.EstimatePoint { return *ep.ToDTO() }),
-	}
-
-	return c.JSON(http.StatusOK, resp)
-}
-
-// deleteProjectEstimate godoc
-// Deprecated
-// @ Deprecated
-func (s *Services) deleteProjectEstimate(c echo.Context) error {
-	// @id deleteProjectEstimate
-	// @Summary Проекты: удаление оценки проекта
-	// @Description Удаляет оценку и все ее значения для указанного проекта
-	// @Tags Projects
-	// @Security ApiKeyAuth
-	// @Param workspaceSlug path string true "Slug рабочего пространства"
-	// @Param projectId path string true "ID проекта"
-	// @Param estimateId path string true "ID оценки"
-	// @Success 204 "Оценка успешно удалена"
-	// @Failure 404 {object} apierrors.DefinedError "Оценка не найдена"
-	// @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
-	// @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/estimates/{estimateId} [delete]
-	apiContext := apicontext.GetContext(c)
-	project := apiContext.GetProject()
-	if apiContext.Error() != nil {
-		return EError(c, apiContext.Error())
-	}
-	estimateId := c.Param("estimateId")
-
-	if err := s.DB(c).
-		Where("project_id = ?", project.ID).
-		Where("estimate_id = ?", estimateId).Delete(&dao.EstimatePoint{}).Error; err != nil {
-		return EError(c, err)
-	}
-
-	if err := s.DB(c).
-		Where("project_id = ?", project.ID).
-		Where("estimates.id = ?", estimateId).Delete(&dao.Estimate{}).Error; err != nil {
-		return EError(c, err)
-	}
-	return c.NoContent(http.StatusNoContent)
-}
-
 type IssueCreateRequest struct {
 	dto.Issue
 
@@ -1841,6 +1557,9 @@ func (s *Services) createIssue(c echo.Context) error {
 	if len(strings.TrimSpace(issue.Name)) == 0 {
 		return EErrorDefined(c, apierrors.ErrIssueNameEmpty)
 	}
+	if issue.EstimateTime != nil && !dao.ValidIssueEstimateTime(*issue.EstimateTime) {
+		return EErrorDefined(c, apierrors.ErrIssueEstimateTime)
+	}
 
 	// Тип задачи: заданный клиентом проверяется на принадлежность проекту,
 	// иначе подставляется тип проекта по умолчанию
@@ -1872,6 +1591,7 @@ func (s *Services) createIssue(c echo.Context) error {
 		DescriptionStripped: issue.DescriptionStripped,
 		DescriptionType:     issue.DescriptionType,
 		Draft:               issue.Draft,
+		EstimateTime:        issue.EstimateTime,
 	}
 
 	// Стартовый статус: задачи ещё нет, поэтому движку передаётся переход
@@ -3016,17 +2736,6 @@ type JoinProjectsRequest struct {
 // AddProjectToFavoritesRequest описывает структуру запроса для метода addProjectToFavorites.
 type AddProjectToFavoritesRequest struct {
 	ProjectID string `json:"project" example:"project123" validate:"required"`
-}
-
-// EstimatePayload описывает структуру данных для создания и обновления оценки.
-type EstimatePayload struct {
-	Estimate       dao.Estimate        `json:"estimate"`
-	EstimatePoints []dao.EstimatePoint `json:"estimate_points"`
-}
-
-type EstimatePayloadResponse struct {
-	Estimate       *dto.Estimate       `json:"estimate,omitempty"`
-	EstimatePoints []dto.EstimatePoint `json:"estimate_points"`
 }
 
 // GetRulesLogfilterRequest описывает структуру запроса для метода GetRulesLog.

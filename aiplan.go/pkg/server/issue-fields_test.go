@@ -86,7 +86,7 @@ func TestIssueFieldsCoverage(t *testing.T) {
 	// Поля, покрываемые действием роута (issue.update) — обычное
 	// редактирование, и служебные, проставляемые сервером.
 	generic := map[string]struct{}{
-		"name": {}, "description_html": {}, "target_date": {}, "start_date": {},
+		"name": {}, "description_html": {}, "target_date": {}, "start_date": {}, "estimate_time": {},
 		"sort_order": {}, "completed_at": {}, "updated_at": {}, "updated_by_id": {},
 	}
 

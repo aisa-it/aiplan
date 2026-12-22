@@ -28,7 +28,6 @@ type CreateProjectRequest struct {
 	ProjectLeadId      uuid.UUID   `json:"project_lead"`
 	Emoji              int32       `json:"emoji,string"`
 	CoverImage         *string     `json:"cover_image"`
-	EstimateId         *string     `json:"estimate"`
 	RulesScript        *string     `json:"rules_script"`
 }
 
@@ -41,7 +40,6 @@ func (req *CreateProjectRequest) Bind(project *dao.Project) {
 	project.ProjectLeadId = req.ProjectLeadId
 	project.Emoji = req.Emoji
 	project.CoverImage = req.CoverImage
-	project.EstimateId = req.EstimateId
 	project.RulesScript = req.RulesScript
 }
 

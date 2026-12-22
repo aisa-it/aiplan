@@ -151,6 +151,9 @@ var issuesTools = []Tool{
 			mcp.WithString("target_date",
 				mcp.Description("Целевая дата завершения (формат: 2024-12-31)"),
 			),
+			mcp.WithNumber("estimate_time",
+				mcp.Description("Оценка времени в минутах: целое от 0 до 600000. Не указана — оценки нет; 0 — нулевая оценка, это не то же, что пустая"),
+			),
 			mcp.WithArray("assignee_ids",
 				mcp.Description("Список ID исполнителей (UUID)"),
 				mcp.Items(map[string]interface{}{"type": "string"}),
@@ -194,8 +197,8 @@ var issuesTools = []Tool{
 			mcp.WithString("target_date",
 				mcp.Description("Целевая дата завершения (формат: 2024-12-31). Пустая строка для сброса"),
 			),
-			mcp.WithNumber("estimate_point",
-				mcp.Description("Оценка в story points"),
+			mcp.WithNumber("estimate_time",
+				mcp.Description("Оценка времени в минутах: целое от 0 до 600000. 0 — нулевая оценка, это не то же, что пустая. null или пустая строка очищают оценку"),
 			),
 			mcp.WithArray("assignee_ids",
 				mcp.Description("Список ID исполнителей (UUID). Заменяет существующих"),
@@ -567,6 +570,15 @@ func createIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 		draft = d
 	}
 
+	var estimateTime *int
+	if raw, ok := args["estimate_time"]; ok {
+		estimate, valid := estimateTimeArg(raw)
+		if !valid {
+			return apierrors.ErrIssueEstimateTime.MCPError(), nil
+		}
+		estimateTime = estimate
+	}
+
 	userID := uuid.NullUUID{UUID: user.ID, Valid: true}
 	issueNew := dao.Issue{
 		ID:              dao.GenUUID(),
@@ -581,6 +593,7 @@ func createIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 		WorkspaceId:     project.WorkspaceId,
 		DescriptionHtml: descriptionHtml,
 		Draft:           draft,
+		EstimateTime:    estimateTime,
 		LLMContent:      true,
 	}
 
@@ -702,6 +715,17 @@ var updateIssueArgActions = map[string]engine.Action{
 	"assignee_ids": engine.ActionIssueSetAssignees,
 	"watcher_ids":  engine.ActionIssueSetWatchers,
 	"label_ids":    engine.ActionIssueSetLabels,
+	// Оценку ставит тот, кто может править задачу.
+	"estimate_time": engine.ActionIssueUpdate,
+}
+
+// estimateTimeArg разбирает аргумент оценки: число минут, null или пустая
+// строка — «оценки нет».
+func estimateTimeArg(raw any) (*int, bool) {
+	if raw == "" {
+		raw = nil
+	}
+	return dao.IssueEstimateTimeFromJSON(raw)
 }
 
 // uuidArgs переводит список строк аргумента в UUID, отбрасывая некорректные.
@@ -887,9 +911,12 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 		data["target_date"] = targetDateStr
 	}
 
-	if estimatePoint, ok := args["estimate_point"].(float64); ok {
-		issue.EstimatePoint = int(estimatePoint)
-		data["estimate_point"] = int(estimatePoint)
+	if raw, ok := args["estimate_time"]; ok {
+		estimate, valid := estimateTimeArg(raw)
+		if !valid {
+			return apierrors.ErrIssueEstimateTime.MCPError(), nil
+		}
+		issue.EstimateTime = estimate
 	}
 
 	if draft, ok := args["draft"].(bool); ok {
@@ -1105,7 +1132,6 @@ func structToMap(issue dao.Issue) map[string]interface{} {
 	} else {
 		result["target_date"] = nil
 	}
-	result["estimate_point"] = issue.EstimatePoint
 	result["draft"] = issue.Draft
 
 	var assigneeIds []string
