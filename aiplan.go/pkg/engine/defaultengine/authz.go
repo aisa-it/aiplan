@@ -86,8 +86,11 @@ func (e *Engine) Authorize(_ context.Context, req engine.AuthzRequest) (engine.V
 	}
 
 	// Свои правила, без обхода для автора задачи и администратора пространства.
-	if req.Action == engine.ActionIssueWorklogCreate {
+	switch req.Action {
+	case engine.ActionIssueWorklogCreate:
 		return authorizeWorklogCreate(req.Subject)
+	case engine.ActionIssueWorklogUpdate, engine.ActionIssueWorklogDelete:
+		return authorizeWorklogEdit(req.Subject)
 	}
 
 	s := req.Subject
@@ -207,4 +210,18 @@ func authorizeWorklogCreate(s engine.Subject) (engine.Verdict, error) {
 		return engine.Allow, nil
 	}
 	return verdict(projectRole(s) >= types.MemberRole && issue.IsAssignee(user.ID)), nil
+}
+
+// authorizeWorklogEdit — править и удалять записи работ вообще может участник
+// проекта не в роли гостя: исполнителем быть не нужно, свою запись правит и
+// тот, кого с задачи сняли. Чья запись — проверяется по объекту.
+func authorizeWorklogEdit(s engine.Subject) (engine.Verdict, error) {
+	user, issue, err := issueSubject(s)
+	if err != nil {
+		return engine.Default, err
+	}
+	if user == nil || issue == nil {
+		return engine.Deny, nil
+	}
+	return verdict(projectRole(s) >= types.MemberRole), nil
 }

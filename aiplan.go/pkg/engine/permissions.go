@@ -46,11 +46,13 @@ const (
 )
 
 // ObjectActions — действия, право на которые зависит от конкретного объекта
-// (комментария), а не от задачи. В набор прав задачи они не входят и
+// (комментария, записи работ), а не от задачи. В набор прав задачи они не входят и
 // решаются при обращении: иначе интерфейс спрятал бы доступные операции.
 var ObjectActions = map[Action]struct{}{
 	ActionIssueCommentUpdate: {},
 	ActionIssueCommentDelete: {},
+	ActionIssueWorklogUpdate: {},
+	ActionIssueWorklogDelete: {},
 }
 
 // UncheckedActions — действия, которые ядро не проверяет: роут без проверки
@@ -88,6 +90,7 @@ var (
 			ActionIssueAttachmentView, ActionIssueAttachmentAdd, ActionIssueAttachmentDelete,
 			ActionIssueLinkManage, ActionIssueRelationManage,
 			ActionIssuePin, ActionIssueDescriptionLock, ActionIssueWorklogCreate, ActionIssueWorklogView,
+			ActionIssueWorklogUpdate, ActionIssueWorklogDelete,
 		},
 		AreaProject: {
 			ActionProjectView, ActionProjectUpdate, ActionProjectDelete, ActionProjectAdmin,

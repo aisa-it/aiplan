@@ -116,6 +116,8 @@ func (s *Services) AddIssueServices(g *echo.Group) {
 
 	s.issueRoute(issueGroup, http.MethodGet, "/worklogs/", engine.ActionIssueWorklogView, s.getIssueWorklogList)
 	s.issueRoute(issueGroup, http.MethodPost, "/worklogs/", engine.ActionIssueWorklogCreate, s.createIssueWorklog)
+	s.issueRoute(issueGroup, http.MethodPatch, "/worklogs/:worklogId/", engine.ActionIssueWorklogUpdate, s.updateIssueWorklog)
+	s.issueRoute(issueGroup, http.MethodDelete, "/worklogs/:worklogId/", engine.ActionIssueWorklogDelete, s.deleteIssueWorklog)
 
 	s.issueRoute(issueGroup, http.MethodGet, "/issue-attachments/", engine.ActionIssueAttachmentView, s.getIssueAttachmentList)
 	s.issueRoute(issueGroup, http.MethodPost, "/issue-attachments/", engine.ActionIssueAttachmentAdd, s.createIssueAttachments)
@@ -3149,7 +3151,7 @@ func (s *Services) removeCommentReaction(c echo.Context) error {
 // getIssueActivityList godoc
 // @id getIssueActivityList
 // @Summary Задачи: получение активности по задаче
-// @Description Возвращает активность по задаче без учета комментариев, с возможностью фильтрации по полю
+// @Description Возвращает активность по задаче без учета комментариев. Без параметра field — все события, кроме смены статуса и записей работ; их отдают отдельные значения field
 // @Tags Issues
 // @Security ApiKeyAuth
 // @Accept json
@@ -3159,7 +3161,7 @@ func (s *Services) removeCommentReaction(c echo.Context) error {
 // @Param issueIdOrSeq path string true "Идентификатор или последовательный номер задачи"
 // @Param offset query int false "Смещение для пагинации" default(0)
 // @Param limit query int false "Лимит записей" default(100)
-// @Param field query string false "Поле активности для фильтрации (например: state)"
+// @Param field query string false "Отбор событий: state — только смена статуса, worklog — только записи работ (время, день и комментарий); не задан — все остальные события"
 // @Success 200 {object} dao.PaginationResponse{result=[]dto.ActivityEventFull} "Список активностей с пагинацией"
 // @Failure 400 {object} apierrors.DefinedError "Некорректные параметры запроса"
 // @Failure 401 {object} apierrors.DefinedError "Необходима авторизация"
@@ -3205,10 +3207,15 @@ func (s *Services) getIssueActivityList(c echo.Context) error {
 		query = query.Select("activity_events.*, NULL as state_lag")
 	}
 
-	if field != "" {
+	// Смена статуса и записи работ показываются отдельно от общей ленты.
+	switch field {
+	case "":
+		query = query.Where("activity_events.field NOT IN ?",
+			slices.Concat([]actField.ActivityField{actField.Status.Field}, actField.WorklogFields))
+	case actField.Worklog.Field.String():
+		query = query.Where("activity_events.field IN ?", actField.WorklogFields)
+	default:
 		query = query.Where("activity_events.field = ?", actField.Status.Field.String())
-	} else {
-		query = query.Where("activity_events.field <> ?", actField.Status.Field.String())
 	}
 
 	type events struct {

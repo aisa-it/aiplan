@@ -219,6 +219,8 @@ func (a *ActivityEvent) resolveEntities(resolveNew, resolveOld entityResolver) {
 				normalizedTarget = actField.Team.Field.String()
 			case "team_role_name":
 				normalizedTarget = actField.TeamRole.Field.String()
+			case "worklog_comment":
+				normalizedTarget = actField.Worklog.Field.String()
 			}
 
 			if fieldTag != normalizedTarget && fieldTag != targetFieldExt {

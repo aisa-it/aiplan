@@ -79,6 +79,11 @@ const (
 	// и за кого она.
 	ActionIssueWorklogCreate Action = "issue.worklog.create"
 	ActionIssueWorklogView   Action = "issue.worklog.view"
+	// ActionIssueWorklogUpdate и ActionIssueWorklogDelete — правка и удаление
+	// записи работ. Без объекта проверяется право править записи вообще,
+	// с записью (Target) — чья она.
+	ActionIssueWorklogUpdate Action = "issue.worklog.update"
+	ActionIssueWorklogDelete Action = "issue.worklog.delete"
 )
 
 // Проект. Помимо самого проекта движок управляет его справочниками:

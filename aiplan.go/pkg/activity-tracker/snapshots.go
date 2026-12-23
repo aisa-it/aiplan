@@ -700,6 +700,38 @@ func (t TeamSnapshot) GetField() actField.ActivityField {
 	return actField.Team.Field
 }
 
+// ------ WorklogSnapshot -------
+
+// WorklogSnapshot — запись работ в истории задачи; ID — работник.
+type WorklogSnapshot struct {
+	ID      uuid.UUID
+	Time    opt.Field[string] `act:"field:worklog;kind:scalar;preserve_id:true"`
+	Comment opt.Field[string] `act:"field:worklog_comment;kind:scalar;preserve_id:true"`
+}
+
+func WorklogToSnapshot(worklog *dao.Worklog) WorklogSnapshot {
+	return WorklogSnapshot{
+		ID:      worklog.UserId,
+		Time:    opt.Some(worklog.ActivityValue()),
+		Comment: opt.Some(worklog.Comment),
+	}
+}
+
+func (w WorklogSnapshot) GetName() string {
+	if w.Time.IsSet() {
+		return w.Time.Value()
+	}
+	return ""
+}
+
+func (w WorklogSnapshot) GetID() uuid.UUID {
+	return w.ID
+}
+
+func (w WorklogSnapshot) GetField() actField.ActivityField {
+	return actField.Worklog.Field
+}
+
 // ------ TeamMemberSnapshot -------
 
 // TeamMemberSnapshot — роль участника в команде; ID — пользователь.

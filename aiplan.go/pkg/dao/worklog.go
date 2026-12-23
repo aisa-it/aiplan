@@ -2,6 +2,7 @@
 package dao
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dto"
@@ -39,6 +40,19 @@ type Worklog struct {
 }
 
 func (Worklog) TableName() string { return "worklogs" }
+
+// ActivityValue — запись в значении события истории: «минуты дата». Время и
+// день идут вместе, чтобы по событию было видно, о какой записи речь.
+func (w *Worklog) ActivityValue() string {
+	return strconv.Itoa(w.SpentMinutes) + " " + w.WorkDate.Format(time.DateOnly)
+}
+
+// IssueWorklogExtendFields — работник в событиях о записях работ задачи.
+// -migration
+type IssueWorklogExtendFields struct {
+	NewWorklogUser *User `json:"-" gorm:"-" field:"worklog" extensions:"x-nullable"`
+	OldWorklogUser *User `json:"-" gorm:"-" field:"worklog" extensions:"x-nullable"`
+}
 
 func (w *Worklog) BeforeCreate(tx *gorm.DB) error {
 	if w.ID == uuid.Nil {

@@ -1995,6 +1995,7 @@ type IssueActivityExtendFields struct {
 	BlockingIssueExtendFields
 	ProjectExtendFields
 	IssueSprintExtendFields
+	IssueWorklogExtendFields
 }
 
 type IssueEntityI interface {

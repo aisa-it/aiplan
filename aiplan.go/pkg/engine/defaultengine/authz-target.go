@@ -66,6 +66,17 @@ func (e *Engine) authorizeTarget(req engine.AuthzRequest) (engine.Verdict, bool)
 		}
 		return verdict(isProjectAdmin(req.Subject)), true
 
+	case engine.ActionIssueWorklogUpdate, engine.ActionIssueWorklogDelete:
+		worklog, ok := engine.TargetAs[*dao.Worklog](req)
+		if !ok {
+			return engine.Default, false
+		}
+		// Своя запись — общее правило правки; чужая — только администратор проекта.
+		if user := req.Subject.User(); user != nil && worklog.UserId == user.ID {
+			return engine.Default, false
+		}
+		return verdict(isProjectAdmin(req.Subject)), true
+
 	case engine.ActionDocCommentUpdate:
 		comment, ok := engine.TargetAs[*dao.DocComment](req)
 		if !ok {

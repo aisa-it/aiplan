@@ -173,7 +173,15 @@ var (
 	TeamMemberRole = FieldMapping{"", "team_member_role"}
 	TeamRole       = FieldMapping{"", "team_role"}
 	TeamRoleName   = FieldMapping{"", "team_role_name"}
+
+	// Записи работ задачи. Идентификатор события — работник, запись описана
+	// значением: у Worklog — «минуты дата», у WorklogComment — комментарий.
+	Worklog        = FieldMapping{"", "worklog"}
+	WorklogComment = FieldMapping{"", "worklog_comment"}
 )
+
+// WorklogFields — поля событий о записях работ задачи.
+var WorklogFields = []ActivityField{Worklog.Field, WorklogComment.Field}
 
 // IsTeamField — событие о командах пространства или справочнике их ролей.
 func IsTeamField(f ActivityField) bool {
