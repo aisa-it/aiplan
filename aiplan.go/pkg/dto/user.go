@@ -106,6 +106,10 @@ type User struct {
 	Settings  types.UserSettings `json:"settings"`
 	Tutorial  int                `json:"tutorial"`
 
+	// Длина рабочего дня и рабочей недели в минутах
+	WorkdayMinutes  int `json:"workday_minutes"`
+	WorkweekMinutes int `json:"workweek_minutes"`
+
 	LastWorkspaceId   uuid.NullUUID `json:"last_workspace_id"  extensions:"x-nullable"`
 	LastWorkspaceSlug *string       `json:"last_workspace_slug"  extensions:"x-nullable"`
 	NotificationCount int           `json:"notification_count,omitempty"`

@@ -23,6 +23,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// Границы длины рабочего дня и рабочей недели в минутах: сутки и календарная неделя.
+const (
+	WorkdayMinutesMax  = 24 * 60
+	WorkweekMinutesMax = 7 * 24 * 60
+)
+
 // Пользователи
 type User struct {
 	ID uuid.UUID `gorm:"column:id;primaryKey;type:uuid" json:"id"`
@@ -61,6 +67,11 @@ type User struct {
 	AuthToken *string `json:"-" gorm:"uniqueIndex" extensions:"x-nullable"`
 
 	UserTimezone types.TimeZone `json:"user_timezone" gorm:"default:'Europe/Moscow'"`
+
+	// Длина рабочего дня и рабочей недели в минутах: по ним клиент понимает,
+	// сколько длятся «1д» и «1н» в строке длительности.
+	WorkdayMinutes  int `json:"workday_minutes" gorm:"not null;default:480"`
+	WorkweekMinutes int `json:"workweek_minutes" gorm:"not null;default:2400"`
 
 	LastActive      *time.Time `json:"last_active" extensions:"x-nullable"`
 	LastLoginTime   *time.Time `json:"-" extensions:"x-nullable"`
@@ -172,6 +183,8 @@ func (u *User) ToDTO() *dto.User {
 		ViewProps:         u.ViewProps,
 		Settings:          u.Settings,
 		Tutorial:          u.Tutorial,
+		WorkdayMinutes:    u.WorkdayMinutes,
+		WorkweekMinutes:   u.WorkweekMinutes,
 		LastWorkspaceId:   u.LastWorkspaceId,
 		NotificationCount: 0,
 		AttachmentsAllow:  nil,

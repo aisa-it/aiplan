@@ -346,6 +346,8 @@ var (
 	ErrResetPasswordForbidden   = DefinedError{Code: 6018, StatusCode: http.StatusForbidden, Err: "password reset forbidden in this environment", RuErr: "Сброс пароля недоступен в данном окружении"}
 	ErrRewardBadRequest         = DefinedError{Code: 6019, StatusCode: http.StatusBadRequest, Err: "reward requires a title up to 100 characters and an emoji icon", RuErr: "Укажите название награды до 100 символов и значок-эмодзи"}
 	ErrRewardNotFound           = DefinedError{Code: 6020, StatusCode: http.StatusNotFound, Err: "reward not found", RuErr: "Награда не найдена"}
+	ErrWorkdayMinutes           = DefinedError{Code: 6021, StatusCode: http.StatusBadRequest, Err: "workday must be a whole number of minutes from 1 to 1440", RuErr: "Длина рабочего дня задаётся целым числом минут от 1 до 1440"}
+	ErrWorkweekMinutes          = DefinedError{Code: 6022, StatusCode: http.StatusBadRequest, Err: "workweek must be a whole number of minutes: not less than the workday and not more than 10080", RuErr: "Длина рабочей недели задаётся целым числом минут: не меньше рабочего дня и не больше 10 080"}
 
 	// 7*** - integration errors
 	ErrInvalidEventType      = DefinedError{Code: 7001, StatusCode: http.StatusBadRequest, Err: "invalid event type", RuErr: "Указан неверный тип события"}

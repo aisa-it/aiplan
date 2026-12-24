@@ -48,10 +48,37 @@ type UserUpdateRequest struct {
 	Status        *string    `json:"status" extensions:"x-nullable"`
 	StatusEndDate *time.Time `json:"status_end_date" extensions:"x-nullable"`
 
-	UserTimezone *string             `json:"user_timezone" extensions:"x-nullable"`
-	Settings     *types.UserSettings `json:"settings,omitempty" extensions:"x-nullable"`
-	Theme        *types.Theme        `json:"theme" extensions:"x-nullable"`
-	ViewProps    *types.ViewProps    `json:"view_props" extensions:"x-nullable"`
+	UserTimezone *string `json:"user_timezone" extensions:"x-nullable"`
+	// Длина рабочего дня в минутах, от 1 до 1440
+	WorkdayMinutes *int `json:"workday_minutes" extensions:"x-nullable"`
+	// Длина рабочей недели в минутах: не меньше рабочего дня и не больше 10080
+	WorkweekMinutes *int                `json:"workweek_minutes" extensions:"x-nullable"`
+	Settings        *types.UserSettings `json:"settings,omitempty" extensions:"x-nullable"`
+	Theme           *types.Theme        `json:"theme" extensions:"x-nullable"`
+	ViewProps       *types.ViewProps    `json:"view_props" extensions:"x-nullable"`
+}
+
+// checkWorkTime проверяет длину рабочего дня и рабочей недели после правки:
+// переданное значение берётся из запроса, непереданное — сохранённое.
+func checkWorkTime(user *dao.User, workday, workweek *int) error {
+	if workday == nil && workweek == nil {
+		return nil
+	}
+
+	day, week := user.WorkdayMinutes, user.WorkweekMinutes
+	if workday != nil {
+		day = *workday
+		if day < 1 || day > dao.WorkdayMinutesMax {
+			return apierrors.ErrWorkdayMinutes
+		}
+	}
+	if workweek != nil {
+		week = *workweek
+	}
+	if week < day || week > dao.WorkweekMinutesMax {
+		return apierrors.ErrWorkweekMinutes
+	}
+	return nil
 }
 
 func (s *Services) AddUserServices(g *echo.Group) {
@@ -203,14 +230,14 @@ func (s *Services) getCurrentUser(c echo.Context) error {
 // updateCurrentUser godoc
 // @id updateCurrentUser
 // @Summary Пользователи: обновление данных о текущем пользователе
-// @Description Обновляет информацию о текущем пользователе
+// @Description Обновляет информацию о текущем пользователе. Длина рабочего дня и рабочей недели принимается целыми минутами; непереданное поле не меняется
 // @Tags Users
 // @Security ApiKeyAuth
 // @Accept json
 // @Produce json
 // @Param data body UserUpdateRequest true "Данные для обновления пользователя"
 // @Success 200 {object} dto.User "Обновленные данные пользователя"
-// @Failure 400 {object} apierrors.DefinedError "Некорректные параметры запроса"
+// @Failure 400 {object} apierrors.DefinedError "Некорректные параметры запроса, в том числе длина рабочего дня (6021) или рабочей недели (6022) вне границ"
 // @Failure 401 {object} apierrors.DefinedError "Необходима авторизация"
 // @Failure 409 {object} apierrors.DefinedError "Конфликт имени пользователя"
 // @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
@@ -234,6 +261,9 @@ func (s *Services) updateCurrentUser(c echo.Context) error {
 		if err != nil {
 			return EErrorDefined(c, apierrors.ErrBadTimezone)
 		}
+	}
+	if err := checkWorkTime(user, req.WorkdayMinutes, req.WorkweekMinutes); err != nil {
+		return EError(c, err)
 	}
 
 	updateMap := make(map[string]interface{})
