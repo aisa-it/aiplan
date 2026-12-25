@@ -53,8 +53,6 @@ func (s *Services) route(
 // действие из контекста запроса, а групповые middleware выполняются
 // раньше роутовых. Групповые guard'ы (пространство, проект, поиск задачи)
 // при этом по-прежнему отрабатывают до неё.
-//
-//nolint:unparam // mw пока не используется размеченными роутами
 func (s *Services) issueRoute(
 	g *echo.Group,
 	method, path string,

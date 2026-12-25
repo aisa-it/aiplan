@@ -75,6 +75,23 @@ func worklogBeforeIssue(workDate time.Time, issue *dao.Issue, user *dao.User) bo
 	return workDate.Before(time.Date(created.Year(), created.Month(), created.Day(), 0, 0, 0, 0, time.UTC))
 }
 
+// timeTrackingMiddleware отказывает в ручках записей работ, когда учёт времени
+// в проекте выключен. Стоит после проверки прав: запрещённое действие
+// получает ошибку прав, а не эту.
+func (s *Services) timeTrackingMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		apiContext := apicontext.GetContext(c)
+		project := apiContext.GetProject()
+		if apiContext.Error() != nil {
+			return EError(c, apiContext.Error())
+		}
+		if !project.TimeTrackingEnabled {
+			return EErrorDefined(c, apierrors.ErrTimeTrackingDisabled)
+		}
+		return next(c)
+	}
+}
+
 // findIssueWorklog ищет запись работ из адреса среди записей задачи: запись
 // другой задачи не находится. Все три поля задачи — чтобы запрос шёл по индексу.
 func (s *Services) findIssueWorklog(c echo.Context, issue *dao.Issue) (*dao.Worklog, error) {
@@ -116,7 +133,7 @@ func (s *Services) trackWorklog(c echo.Context, issue *dao.Issue, user *dao.User
 // @Param data body WorklogCreateRequest true "Запись работы"
 // @Success 201 {object} dto.Worklog "Созданная запись"
 // @Failure 400 {object} apierrors.DefinedError "Некорректные данные, дата раньше создания задачи или пользователь не участник проекта"
-// @Failure 403 {object} apierrors.DefinedError "Нет права записывать работу или записывать за другого"
+// @Failure 403 {object} apierrors.DefinedError "Нет права записывать работу или записывать за другого; учёт времени в проекте выключен"
 // @Failure 404 {object} apierrors.DefinedError "Задача не найдена"
 // @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
 // @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/issues/{issueIdOrSeq}/worklogs/ [post]
@@ -185,7 +202,7 @@ func (s *Services) createIssueWorklog(c echo.Context) error {
 // @Param data body WorklogUpdateRequest true "Изменяемые поля записи"
 // @Success 200 {object} dto.Worklog "Запись после правки"
 // @Failure 400 {object} apierrors.DefinedError "Некорректные данные или дата раньше создания задачи"
-// @Failure 403 {object} apierrors.DefinedError "Нет права править эту запись"
+// @Failure 403 {object} apierrors.DefinedError "Нет права править эту запись; учёт времени в проекте выключен"
 // @Failure 404 {object} apierrors.DefinedError "Задача или запись работ не найдена"
 // @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
 // @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/issues/{issueIdOrSeq}/worklogs/{worklogId}/ [patch]
@@ -255,7 +272,7 @@ func (s *Services) updateIssueWorklog(c echo.Context) error {
 // @Param issueIdOrSeq path string true "ID или номер задачи"
 // @Param worklogId path string true "ID записи работ"
 // @Success 200 "Запись удалена"
-// @Failure 403 {object} apierrors.DefinedError "Нет права удалять эту запись"
+// @Failure 403 {object} apierrors.DefinedError "Нет права удалять эту запись; учёт времени в проекте выключен"
 // @Failure 404 {object} apierrors.DefinedError "Задача или запись работ не найдена"
 // @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
 // @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/issues/{issueIdOrSeq}/worklogs/{worklogId}/ [delete]
@@ -304,7 +321,7 @@ func (s *Services) deleteIssueWorklog(c echo.Context) error {
 // @Param limit query int false "Размер страницы, до 100" default(100)
 // @Success 200 {object} dao.PaginationResponse{result=[]dto.Worklog} "Записи работ"
 // @Failure 400 {object} apierrors.DefinedError "Некорректные параметры"
-// @Failure 403 {object} apierrors.DefinedError "Ошибка: доступ запрещен"
+// @Failure 403 {object} apierrors.DefinedError "Доступ запрещен; учёт времени в проекте выключен"
 // @Failure 404 {object} apierrors.DefinedError "Задача не найдена"
 // @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
 // @Router /api/auth/workspaces/{workspaceSlug}/projects/{projectId}/issues/{issueIdOrSeq}/worklogs/ [get]

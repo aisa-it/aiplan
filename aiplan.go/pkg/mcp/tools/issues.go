@@ -513,6 +513,11 @@ func createIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 		return logger.Error(err), nil
 	}
 
+	// Без учёта времени оценка не принимается.
+	if !project.TimeTrackingEnabled {
+		delete(args, "estimate_time")
+	}
+
 	// Право на создание задачи решает движок — тот же, что и в HTTP.
 	subject, err := apicontext.LoadProjectSubject(d.DB, user, &project)
 	if err != nil {
@@ -800,6 +805,11 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 			return apierrors.ErrIssueNotFound.MCPError(), nil
 		}
 		return logger.Error(err), nil
+	}
+
+	// Без учёта времени оценка не принимается: аргумент отбрасывается молча.
+	if issue.Project == nil || !issue.Project.TimeTrackingEnabled {
+		delete(args, "estimate_time")
 	}
 
 	// Сохраняем снимок старых данных для activity tracking

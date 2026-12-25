@@ -40,6 +40,7 @@ type ProjectLight struct {
 	MemberAttachmentsAllowed bool   `json:"member_attachments_allowed"`
 	MemberPropertiesAllowed  bool   `json:"member_properties_allowed"`
 	AdminRulesEnforced       bool   `json:"admin_rules_enforced"`
+	TimeTrackingEnabled      bool   `json:"time_tracking_enabled"`
 	TotalMembers             int    `json:"total_members,omitempty"`
 	NameHighlighted          string `json:"name_highlighted,omitempty"`
 }

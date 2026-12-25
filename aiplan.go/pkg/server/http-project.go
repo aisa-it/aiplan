@@ -285,7 +285,7 @@ func (s *Services) getProjectList(c echo.Context) error {
 		utils.SliceToSlice(&projects, func(p *dao.ProjectWithCount) dto.ProjectLight { return *p.ToLightDTO() }))
 }
 
-var allowedFields []string = []string{"name", "description", "description_text", "description_html", "public", "identifier", "default_assignees", "default_watchers", "project_lead_id", "emoji", "cover_image", "rules_script", "hide_fields", "states_flow", "issue_deletion_allowed", "member_attachments_allowed", "member_properties_allowed", "admin_rules_enforced"}
+var allowedFields []string = []string{"name", "description", "description_text", "description_html", "public", "identifier", "default_assignees", "default_watchers", "project_lead_id", "emoji", "cover_image", "rules_script", "hide_fields", "states_flow", "issue_deletion_allowed", "member_attachments_allowed", "member_properties_allowed", "admin_rules_enforced", "time_tracking_enabled"}
 
 // updateProject godoc
 // @id updateProject
@@ -1556,6 +1556,10 @@ func (s *Services) createIssue(c echo.Context) error {
 	}
 	if len(strings.TrimSpace(issue.Name)) == 0 {
 		return EErrorDefined(c, apierrors.ErrIssueNameEmpty)
+	}
+	// Без учёта времени оценка не принимается.
+	if !project.TimeTrackingEnabled {
+		issue.EstimateTime = nil
 	}
 	if issue.EstimateTime != nil && !dao.ValidIssueEstimateTime(*issue.EstimateTime) {
 		return EErrorDefined(c, apierrors.ErrIssueEstimateTime)

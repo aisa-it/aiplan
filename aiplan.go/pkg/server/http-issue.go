@@ -114,10 +114,10 @@ func (s *Services) AddIssueServices(g *echo.Group) {
 
 	s.issueRoute(issueGroup, http.MethodGet, "/activities/", engine.ActionIssueViewActivity, s.getIssueActivityList)
 
-	s.issueRoute(issueGroup, http.MethodGet, "/worklogs/", engine.ActionIssueWorklogView, s.getIssueWorklogList)
-	s.issueRoute(issueGroup, http.MethodPost, "/worklogs/", engine.ActionIssueWorklogCreate, s.createIssueWorklog)
-	s.issueRoute(issueGroup, http.MethodPatch, "/worklogs/:worklogId/", engine.ActionIssueWorklogUpdate, s.updateIssueWorklog)
-	s.issueRoute(issueGroup, http.MethodDelete, "/worklogs/:worklogId/", engine.ActionIssueWorklogDelete, s.deleteIssueWorklog)
+	s.issueRoute(issueGroup, http.MethodGet, "/worklogs/", engine.ActionIssueWorklogView, s.getIssueWorklogList, s.timeTrackingMiddleware)
+	s.issueRoute(issueGroup, http.MethodPost, "/worklogs/", engine.ActionIssueWorklogCreate, s.createIssueWorklog, s.timeTrackingMiddleware)
+	s.issueRoute(issueGroup, http.MethodPatch, "/worklogs/:worklogId/", engine.ActionIssueWorklogUpdate, s.updateIssueWorklog, s.timeTrackingMiddleware)
+	s.issueRoute(issueGroup, http.MethodDelete, "/worklogs/:worklogId/", engine.ActionIssueWorklogDelete, s.deleteIssueWorklog, s.timeTrackingMiddleware)
 
 	s.issueRoute(issueGroup, http.MethodGet, "/issue-attachments/", engine.ActionIssueAttachmentView, s.getIssueAttachmentList)
 	s.issueRoute(issueGroup, http.MethodPost, "/issue-attachments/", engine.ActionIssueAttachmentAdd, s.createIssueAttachments)
@@ -753,6 +753,11 @@ func (s *Services) updateIssue(c echo.Context) error {
 		if !limiter.Limiter.CanAddAttachment(project.WorkspaceId) {
 			return EErrorDefined(c, apierrors.ErrAssetsLimitExceed)
 		}
+	}
+
+	// Без учёта времени оценка не принимается: поле отбрасывается молча, остальная правка идёт.
+	if !project.TimeTrackingEnabled {
+		delete(data, "estimate_time")
 	}
 
 	// Права на отдельные поля. Действие роута разрешает правку задачи вообще,

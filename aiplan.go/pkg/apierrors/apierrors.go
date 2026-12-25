@@ -308,6 +308,7 @@ var (
 	ErrWorklogBeforeIssue   = DefinedError{Code: 4703, StatusCode: http.StatusBadRequest, Err: "work date is earlier than the issue was created", RuErr: "Дата работы раньше дня создания задачи"}
 	ErrWorklogNotFound      = DefinedError{Code: 4704, StatusCode: http.StatusNotFound, Err: "worklog not found", RuErr: "Запись работ не найдена"}
 	ErrWorklogEditForbidden = DefinedError{Code: 4705, StatusCode: http.StatusForbidden, Err: "only the user the work is logged for or a project admin can edit or delete a worklog", RuErr: "Править и удалять запись может тот, за кого она записана, или администратор проекта"}
+	ErrTimeTrackingDisabled = DefinedError{Code: 4706, StatusCode: http.StatusForbidden, Err: "time tracking is disabled in this project", RuErr: "Учёт времени в проекте выключен"}
 
 	// 5*** - validation and other errors
 	ErrInvalidEmail         = DefinedError{Code: 5001, StatusCode: http.StatusBadRequest, Err: "invalid email %s", RuErr: "Указан некорректный email %s"}

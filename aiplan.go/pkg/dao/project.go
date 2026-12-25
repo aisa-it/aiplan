@@ -72,7 +72,9 @@ type Project struct {
 	MemberPropertiesAllowed bool `json:"member_properties_allowed" gorm:"default:false"`
 	// Хуки (Lua-скрипт) и переходы статусов действуют и на администраторов проекта, а не только на участников
 	AdminRulesEnforced bool `json:"admin_rules_enforced" gorm:"default:false"`
-	Archived           bool `gorm:"default:false;index"`
+	// Учёт времени: оценка и записи работ задач. Выключен — ручки записей работ отказывают, оценка не принимается
+	TimeTrackingEnabled bool `json:"time_tracking_enabled" gorm:"default:false"`
+	Archived            bool `gorm:"default:false;index"`
 
 	Hash []byte `json:"-" gorm:"->;-:migration"`
 
@@ -158,6 +160,7 @@ func (project *Project) ToLightDTO() *dto.ProjectLight {
 		MemberAttachmentsAllowed: project.MemberAttachmentsAllowed,
 		MemberPropertiesAllowed:  project.MemberPropertiesAllowed,
 		AdminRulesEnforced:       project.AdminRulesEnforced,
+		TimeTrackingEnabled:      project.TimeTrackingEnabled,
 	}
 }
 
