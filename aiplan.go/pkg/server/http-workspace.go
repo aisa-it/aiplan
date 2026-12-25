@@ -671,7 +671,7 @@ func (s *Services) getWorkspaceActivityList(c echo.Context) error {
 // getWorkspaceMemberList godoc
 // @id getWorkspaceMemberList
 // @Summary Пространство (участники): получение списка участников пространства
-// @Description Возвращает список участников указанного рабочего пространства. Включает поиск по email или имени.
+// @Description Возвращает список участников указанного рабочего пространства. Включает поиск по логину, email, имени или фамилии.
 // @Tags Workspace
 // @Accept json
 // @Produce json
@@ -679,7 +679,7 @@ func (s *Services) getWorkspaceActivityList(c echo.Context) error {
 // @Param workspaceSlug path string true "Slug рабочего пространства"
 // @Param offset query int false "Смещение для пагинации" default(-1)
 // @Param limit query int false "Ограничение количества записей на странице" default(100)
-// @Param search_query query string false "Поисковый запрос для фильтрации участников по email или имени" default("")
+// @Param search_query query string false "Поисковый запрос для фильтрации участников по логину, email, имени или фамилии" default("")
 // @Param order_by query string false "Поле для сортировки: 'last_name' (по умолчанию), 'email', 'role'" default("last_name")
 // @Param desc query bool false "Направление сортировки: true - по убыванию, false - по возрастанию" default(true)
 // @Success 200 {object} dao.PaginationResponse{result=[]dto.WorkspaceMemberLight} "Список участников с учетом пагинации"
@@ -763,9 +763,10 @@ func (s *Services) getWorkspaceMemberList(c echo.Context) error {
 		Where("workspace_id in (?)", workspaceMember.WorkspaceId).
 		Order(orderBy)
 
+	// Логин ищется, потому что упоминания показываются и набираются по нему.
 	if searchQuery != "" {
-		escapedSearchQuery := utils.PrepareSearchRequest(searchQuery)
-		query = query.Where("lower(email) like ? or lower(last_name) like ? or lower(first_name) like ?", escapedSearchQuery, escapedSearchQuery, escapedSearchQuery)
+		q := utils.PrepareSearchRequest(searchQuery)
+		query = query.Where(`lower("Member".username) like ? or lower("Member".email) like ? or lower("Member".last_name) like ? or lower("Member".first_name) like ?`, q, q, q, q)
 	}
 
 	var members []dao.WorkspaceMember
