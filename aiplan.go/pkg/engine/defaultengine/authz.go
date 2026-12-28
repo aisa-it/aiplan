@@ -197,7 +197,7 @@ func memberProjectSettingAllows(action engine.Action, s engine.Subject) (engine.
 var _ engine.Authorizer = (*Engine)(nil)
 
 // authorizeWorklogCreate — записывать работу может администратор проекта и
-// исполнитель задачи, если он участник проекта не в роли гостя.
+// исполнитель или автор задачи, если он участник проекта не в роли гостя.
 func authorizeWorklogCreate(s engine.Subject) (engine.Verdict, error) {
 	user, issue, err := issueSubject(s)
 	if err != nil {
@@ -209,7 +209,8 @@ func authorizeWorklogCreate(s engine.Subject) (engine.Verdict, error) {
 	if isProjectAdmin(s) {
 		return engine.Allow, nil
 	}
-	return verdict(projectRole(s) >= types.MemberRole && issue.IsAssignee(user.ID)), nil
+	return verdict(projectRole(s) >= types.MemberRole &&
+		(issue.IsAssignee(user.ID) || issue.CreatedById == user.ID)), nil
 }
 
 // authorizeWorklogEdit — править и удалять записи работ вообще может участник

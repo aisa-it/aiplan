@@ -40,6 +40,13 @@ import (
 // Running hard-deletions of projects
 var deletingProjects *DeletionWatcher = NewDeletionWatcher()
 
+// Режимы списания времени при закрытии задачи (Project.WorklogOnStateChange).
+const (
+	WorklogOnStateChangeOff      = "off"      // не спрашивать
+	WorklogOnStateChangeSuggest  = "suggest"  // предлагать, решает интерфейс
+	WorklogOnStateChangeRequired = "required" // без записи работ задачу не закрыть
+)
+
 // Проекты
 type Project struct {
 	// Note: type:text используется потому что в существующей БД это поле имеет тип text, а не uuid
@@ -74,7 +81,9 @@ type Project struct {
 	AdminRulesEnforced bool `json:"admin_rules_enforced" gorm:"default:false"`
 	// Учёт времени: оценка и записи работ задач. Выключен — ручки записей работ отказывают, оценка не принимается
 	TimeTrackingEnabled bool `json:"time_tracking_enabled" gorm:"default:false"`
-	Archived            bool `gorm:"default:false;index"`
+	// Списание времени при закрытии задачи, одна из констант WorklogOnStateChange*. Действует только при включённом учёте времени
+	WorklogOnStateChange string `json:"worklog_on_state_change" gorm:"not null;default:'off'" validate:"oneof=off suggest required"`
+	Archived             bool   `gorm:"default:false;index"`
 
 	Hash []byte `json:"-" gorm:"->;-:migration"`
 
@@ -161,6 +170,7 @@ func (project *Project) ToLightDTO() *dto.ProjectLight {
 		MemberPropertiesAllowed:  project.MemberPropertiesAllowed,
 		AdminRulesEnforced:       project.AdminRulesEnforced,
 		TimeTrackingEnabled:      project.TimeTrackingEnabled,
+		WorklogOnStateChange:     project.WorklogOnStateChange,
 	}
 }
 
@@ -1016,6 +1026,16 @@ func (s State) GetWorkspaceId() uuid.UUID {
 
 func (s State) GetProjectId() uuid.UUID {
 	return s.ProjectId
+}
+
+// WorklogRequired сообщает, что закрыть задачу проекта можно только со списанием времени.
+func (p *Project) WorklogRequired() bool {
+	return p.TimeTrackingEnabled && p.WorklogOnStateChange == WorklogOnStateChangeRequired
+}
+
+// IsClosed сообщает, что задача в этом статусе закрыта: завершена или отменена.
+func (s *State) IsClosed() bool {
+	return s != nil && (s.Group == "completed" || s.Group == "cancelled")
 }
 
 func (s *State) BeforeDelete(tx *gorm.DB) error {

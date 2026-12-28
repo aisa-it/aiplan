@@ -26,6 +26,7 @@ import (
 var issueFieldActions = map[string]engine.Action{
 	actField.Status.Req:    engine.ActionIssueSetState,
 	"state_id":             engine.ActionIssueSetState, // второе написание статуса
+	"worklog":              engine.ActionIssueSetState, // запись работ принимается только со статусом
 	actField.IssueType.Req: engine.ActionIssueUpdate,
 	"issue_type_id":        engine.ActionIssueUpdate, // второе написание типа задачи
 	actField.Assignees.Req: engine.ActionIssueSetAssignees,

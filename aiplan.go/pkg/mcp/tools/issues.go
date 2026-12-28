@@ -22,6 +22,7 @@ import (
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/search"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/types"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/utils"
+	"github.com/aisa-it/aiplan/aiplan.go/pkg/worklogs"
 	"github.com/gofrs/uuid"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -190,6 +191,15 @@ var issuesTools = []Tool{
 			),
 			mcp.WithString("state_id",
 				mcp.Description("ID нового статуса задачи (UUID)"),
+			),
+			mcp.WithObject("worklog",
+				mcp.Description("Запись работ при закрытии задачи: передаётся только вместе с state_id, который переводит открытую задачу в статус группы completed или cancelled. Обязательна, если в проекте включён учёт времени и worklog_on_state_change = required"),
+				mcp.Properties(map[string]any{
+					"work_date":     map[string]any{"type": "string", "description": "День работы, YYYY-MM-DD, не раньше дня создания задачи"},
+					"spent_minutes": map[string]any{"type": "integer", "description": "Затраченное время в минутах, от 1 до 10080"},
+					"comment":       map[string]any{"type": "string", "description": "Что сделано, до 2000 символов"},
+					"user_id":       map[string]any{"type": "string", "description": "За кого запись (UUID); не указан — за себя, за другого может только администратор проекта"},
+				}),
 			),
 			mcp.WithString("parent_id",
 				mcp.Description("ID родительской задачи (UUID). Пустая строка для удаления родителя"),
@@ -858,6 +868,10 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 	// с прогоном Lua-правил проекта
 	var statusChange bool
 	var newState dao.State
+	worklogInput, err := worklogs.ParseInput(args["worklog"])
+	if err != nil {
+		return mcpError(err), nil
+	}
 	if stateIdStr, ok := args["state_id"].(string); ok && stateIdStr != "" {
 		stateId, err := uuid.FromString(stateIdStr)
 		if err != nil {
@@ -937,6 +951,13 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 	issue.UpdatedById = userID
 	issue.LLMContent = true
 
+	// Списание времени при закрытии задачи.
+	isClosing := newState.IsClosed() && !oldIssue.State.IsClosed()
+	worklog, err := worklogs.ForIssueUpdate(ctx, d.Policy, subject, worklogInput, isClosing)
+	if err != nil {
+		return mcpError(err), nil
+	}
+
 	// Хуки движка и допустимость перехода — тот же порядок, что и в HTTP.
 	if statusChange {
 		transition := engine.StateTransition{Subject: subject, Issue: &oldIssue, To: newState}
@@ -945,6 +966,26 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 		}
 		if err := d.Policy.CheckTransition(ctx, transition); err != nil {
 			return mcpError(err), nil
+		}
+
+		// Даты начала и завершения — по тем же правилам, что в updateIssue (http-issue.go).
+		now := &types.TargetDateTimeZ{Time: time.Now()}
+		wasStarted := oldIssue.State != nil && oldIssue.State.Group == "started"
+		switch newState.Group {
+		case "started":
+			if !wasStarted {
+				issue.StartDate = now
+			}
+		case "backlog", "unstarted":
+			if wasStarted {
+				issue.StartDate = nil
+			}
+		}
+
+		if !newState.IsClosed() {
+			issue.CompletedAt = nil
+		} else if isClosing || oldIssue.CompletedAt == nil {
+			issue.CompletedAt = now
 		}
 	}
 
@@ -983,6 +1024,11 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 	if err := d.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Save(&issue).Error; err != nil {
 			return err
+		}
+		if worklog != nil {
+			if err := tx.Create(worklog).Error; err != nil {
+				return err
+			}
 		}
 
 		// Обновление assignees (полная замена)
@@ -1102,6 +1148,12 @@ func updateIssue(ctx context.Context, d Deps, user *dao.User, request mcp.CallTo
 		tracker.IssueToSnapshot(updatedIssue), &updatedIssue, user)
 	if err != nil {
 		slog.Error("MCP updateIssue: track changes failed", "error", err)
+	}
+	if worklog != nil {
+		if err := d.BL.GetSnapshotTracker().TrackChanges(types.LayerIssue,
+			nil, tracker.WorklogToSnapshot(worklog), &updatedIssue, user); err != nil {
+			slog.Error("MCP updateIssue: track worklog failed", "error", err)
+		}
 	}
 
 	if statusChange {

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
-	"unicode/utf8"
 
 	tracker "github.com/aisa-it/aiplan/aiplan.go/pkg/activity-tracker"
 	apicontext "github.com/aisa-it/aiplan/aiplan.go/pkg/api-context"
@@ -18,28 +16,18 @@ import (
 	errStack "github.com/aisa-it/aiplan/aiplan.go/pkg/stack-error"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/types"
 	actField "github.com/aisa-it/aiplan/aiplan.go/pkg/types/activities"
+	"github.com/aisa-it/aiplan/aiplan.go/pkg/worklogs"
 	"github.com/gofrs/uuid"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
 
 const (
-	worklogMaxMinutes       = 168 * 60
-	worklogCommentMaxLength = 2000
-	worklogPageMaxLimit     = 100
+	worklogPageMaxLimit = 100
 )
 
 type WorklogCreateRequest struct {
-	UserId       uuid.NullUUID     `json:"user_id" swaggertype:"string" extensions:"x-nullable"` // за кого; пусто — за себя
-	WorkDate     *types.TargetDate `json:"work_date" swaggertype:"string"`                       // день работы, "2006-01-02", не раньше дня создания задачи
-	SpentMinutes int               `json:"spent_minutes"`
-	Comment      string            `json:"comment"`
-}
-
-// normalize приводит запрос к сохраняемому виду и сообщает, корректен ли он.
-func (r *WorklogCreateRequest) normalize() bool {
-	r.Comment = strings.TrimSpace(r.Comment)
-	return r.WorkDate != nil && validWorklogMinutes(r.SpentMinutes) && validWorklogComment(r.Comment)
+	worklogs.Input
 }
 
 // WorklogUpdateRequest — правка записи работ: непереданное поле не меняется.
@@ -55,24 +43,8 @@ func (r *WorklogUpdateRequest) normalize() bool {
 	if r.Comment != nil {
 		*r.Comment = strings.TrimSpace(*r.Comment)
 	}
-	return (r.SpentMinutes == nil || validWorklogMinutes(*r.SpentMinutes)) &&
-		(r.Comment == nil || validWorklogComment(*r.Comment))
-}
-
-func validWorklogMinutes(minutes int) bool {
-	return minutes >= 1 && minutes <= worklogMaxMinutes
-}
-
-func validWorklogComment(comment string) bool {
-	return utf8.RuneCountInString(comment) <= worklogCommentMaxLength
-}
-
-// worklogBeforeIssue сообщает, что день работы раньше дня создания задачи.
-// День работы — по календарю того, кто записывает, поэтому и день создания
-// задачи берётся в его поясе.
-func worklogBeforeIssue(workDate time.Time, issue *dao.Issue, user *dao.User) bool {
-	created := issue.CreatedAt.In((*time.Location)(&user.UserTimezone))
-	return workDate.Before(time.Date(created.Year(), created.Month(), created.Day(), 0, 0, 0, 0, time.UTC))
+	return (r.SpentMinutes == nil || worklogs.ValidMinutes(*r.SpentMinutes)) &&
+		(r.Comment == nil || worklogs.ValidComment(*r.Comment))
 }
 
 // timeTrackingMiddleware отказывает в ручках записей работ, когда учёт времени
@@ -122,7 +94,7 @@ func (s *Services) trackWorklog(c echo.Context, issue *dao.Issue, user *dao.User
 // createIssueWorklog godoc
 // @id createIssueWorklog
 // @Summary Задачи: запись работы
-// @Description Записывает потраченное на задачу время. Исполнитель задачи записывает только за себя, администратор проекта — за любого участника проекта
+// @Description Записывает потраченное на задачу время. Исполнитель и автор задачи записывают только за себя, администратор проекта — за любого участника проекта
 // @Tags Issues
 // @Security ApiKeyAuth
 // @Accept json
@@ -146,44 +118,29 @@ func (s *Services) createIssueWorklog(c echo.Context) error {
 	}
 
 	var req WorklogCreateRequest
-	if err := c.Bind(&req); err != nil || !req.normalize() {
+	if err := c.Bind(&req); err != nil {
 		return EErrorDefined(c, apierrors.ErrWorklogBadRequest)
 	}
-	if worklogBeforeIssue(req.WorkDate.Time, issue, user) {
-		return EErrorDefined(c, apierrors.ErrWorklogBeforeIssue)
-	}
-
-	userId := uuid.NullUUID{UUID: user.ID, Valid: true}
-	worklog := dao.Worklog{
-		WorkspaceId:  issue.WorkspaceId,
-		ProjectId:    issue.ProjectId,
-		IssueId:      issue.ID,
-		UserId:       user.ID,
-		WorkDate:     req.WorkDate.Time,
-		SpentMinutes: req.SpentMinutes,
-		Comment:      req.Comment,
-		CreatedById:  userId,
-		UpdatedById:  userId,
-	}
-	if req.UserId.Valid {
-		worklog.UserId = req.UserId.UUID
+	worklog, err := req.Build(issue, user)
+	if err != nil {
+		return EError(c, err)
 	}
 
 	// За кого записывают, видно только по самой записи.
-	if err := s.policy.Authorize(c.Request().Context(), engine.ActionIssueWorklogCreate, apiContext, policy.On(&worklog)); err != nil {
+	if err := s.policy.Authorize(c.Request().Context(), engine.ActionIssueWorklogCreate, apiContext, policy.On(worklog)); err != nil {
 		return EErrorDefined(c, apierrors.ErrWorklogForbidden)
 	}
 	if _, ok := dao.IsProjectMember(s.DB(c), worklog.UserId, worklog.ProjectId); !ok {
 		return EErrorDefined(c, apierrors.ErrProjectMemberNotFound)
 	}
 
-	if err := s.DB(c).Create(&worklog).Error; err != nil {
+	if err := s.DB(c).Create(worklog).Error; err != nil {
 		return EError(c, err)
 	}
-	if err := s.DB(c).Preload("User").First(&worklog, "id = ?", worklog.ID).Error; err != nil {
+	if err := s.DB(c).Preload("User").First(worklog, "id = ?", worklog.ID).Error; err != nil {
 		return EError(c, err)
 	}
-	s.trackWorklog(c, issue, user, nil, tracker.WorklogToSnapshot(&worklog))
+	s.trackWorklog(c, issue, user, nil, tracker.WorklogToSnapshot(worklog))
 	return c.JSON(http.StatusCreated, worklog.ToDTO())
 }
 
@@ -231,7 +188,7 @@ func (s *Services) updateIssueWorklog(c echo.Context) error {
 	oldSnapshot := tracker.WorklogToSnapshot(worklog)
 	changed := false
 	if req.WorkDate != nil && !req.WorkDate.Time.Equal(worklog.WorkDate) {
-		if worklogBeforeIssue(req.WorkDate.Time, issue, user) {
+		if worklogs.BeforeIssue(req.WorkDate.Time, issue, user) {
 			return EErrorDefined(c, apierrors.ErrWorklogBeforeIssue)
 		}
 		worklog.WorkDate = req.WorkDate.Time

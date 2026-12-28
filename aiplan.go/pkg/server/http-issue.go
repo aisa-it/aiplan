@@ -36,6 +36,7 @@ import (
 	errStack "github.com/aisa-it/aiplan/aiplan.go/pkg/stack-error"
 	actField "github.com/aisa-it/aiplan/aiplan.go/pkg/types/activities"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/utils"
+	"github.com/aisa-it/aiplan/aiplan.go/pkg/worklogs"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/search"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/types"
@@ -703,7 +704,7 @@ func (s *Services) getIssuePermissions(c echo.Context) error {
 // updateIssue godoc
 // @id updateIssue
 // @Summary Задачи: частичное обновление задачи
-// @Description Обновляет указанные поля задачи, такие как состояние, исполнители, наблюдатели, метки и вложения.
+// @Description Обновляет указанные поля задачи, такие как состояние, исполнители, наблюдатели, метки и вложения. Вместе со статусом, закрывающим задачу (группы completed и cancelled), принимает запись работ в поле worklog: {"work_date": "2006-01-02", "spent_minutes": 90, "comment": "", "user_id": null}. При обязательном списании в проекте закрыть задачу без неё нельзя
 // @Tags Issues
 // @Security ApiKeyAuth
 // @Accept multipart/form-data
@@ -714,7 +715,7 @@ func (s *Services) getIssuePermissions(c echo.Context) error {
 // @Param issue formData string true "задача в формате JSON"
 // @Param files formData file false "Файлы для добавления в задачу"
 // @Success 200 {object} dto.Issue "Обновленные данные задачи"
-// @Failure 400 {object} apierrors.DefinedError "Некорректные параметры запроса"
+// @Failure 400 {object} apierrors.DefinedError "Некорректные параметры запроса; для закрытия задачи нужна запись работ; запись работ передана без закрытия"
 // @Failure 401 {object} apierrors.DefinedError "Необходима авторизация"
 // @Failure 403 {object} apierrors.DefinedError "Доступ запрещен"
 // @Failure 500 {object} apierrors.DefinedError "Ошибка сервера"
@@ -760,6 +761,21 @@ func (s *Services) updateIssue(c echo.Context) error {
 		delete(data, "estimate_time")
 	}
 
+	// Запись работ — не поле задачи: сохраняется отдельной строкой вместе с новым статусом.
+	worklogInput, err := worklogs.ParseInput(data["worklog"])
+	if err != nil {
+		return EError(c, err)
+	}
+
+	// Второе написание статуса сводим к первому, чтобы правила перехода
+	// проверялись независимо от него.
+	if raw, ok := data["state_id"]; ok {
+		if _, hasState := data["state"]; !hasState {
+			data["state"] = raw
+		}
+		delete(data, "state_id")
+	}
+
 	// Права на отдельные поля. Действие роута разрешает правку задачи вообще,
 	// но смена статуса, исполнителей или связей — самостоятельные права:
 	// проверяются по составу тела запроса, до применения изменений.
@@ -770,6 +786,7 @@ func (s *Services) updateIssue(c echo.Context) error {
 	); err != nil {
 		return EError(c, err)
 	}
+	delete(data, "worklog")
 
 	if val, ok := data["description_html"]; ok {
 		if val == "" {
@@ -910,12 +927,22 @@ func (s *Services) updateIssue(c echo.Context) error {
 		}
 	}
 
+	updateAll := projectMember.Role == types.AdminRole || issue.CreatedById == user.ID || unpinTask
+	// Остальным дату начала двигает только смена статуса ниже, не ручная правка.
+	if !updateAll {
+		delete(data, "start_date")
+	}
+
 	// State change
 	var statusChange bool
 	var newState dao.State
 	if stateId, ok := data["state"]; ok {
 		statusChange = true
-		stateUUID, err := uuid.FromString(stateId.(string))
+		stateIdStr, ok := stateId.(string)
+		if !ok {
+			return EErrorDefined(c, apierrors.ErrProjectStateNotFound)
+		}
+		stateUUID, err := uuid.FromString(stateIdStr)
 		if err != nil {
 			return EError(c, err)
 		}
@@ -929,29 +956,17 @@ func (s *Services) updateIssue(c echo.Context) error {
 		}
 
 		issue.State = &newState
+		issue.StateId = newState.ID
+	}
 
-		if newState.Group == "started" && issue.State.Group != "started" {
-			data["start_date"] = &types.TargetDateTimeZ{Time: time.Now()}
-		}
+	// Списание времени при закрытии задачи.
+	isClosing := newState.IsClosed() && !oldIssue.State.IsClosed()
+	worklog, err := worklogs.ForIssueUpdate(c.Request().Context(), s.policy, apiCtx, worklogInput, isClosing)
+	if err != nil {
+		return EError(c, err)
+	}
 
-		if issue.State.Group == "started" && (newState.Group == "backlog" || newState.Group == "unstarted") {
-			data["start_date"] = nil
-		}
-
-		if (newState.Group == "completed" || newState.Group == "cancelled") &&
-			issue.State.Group != "completed" && issue.State.Group != "cancelled" {
-			data["completed_at"] = &types.TargetDateTimeZ{Time: time.Now()}
-		} else if newState.Group != "completed" {
-			if newState.Group == "started" {
-				data["start_date"] = &types.TargetDateTimeZ{Time: time.Now()}
-			}
-			// Reset completed at date on open status
-			data["completed_at"] = nil
-		} else {
-			issue.CompletedAt = &types.TargetDateTimeZ{Time: time.Now()}
-			data["completed_at"] = issue.CompletedAt
-		}
-
+	if statusChange {
 		// Сначала хуки движка, затем допустимость перехода — прежний порядок.
 		transition := engine.StateTransition{Subject: apiCtx, Issue: &oldIssue, To: newState}
 		if err := s.policy.BeforeStateChange(c.Request().Context(), transition); err != nil {
@@ -961,7 +976,25 @@ func (s *Services) updateIssue(c echo.Context) error {
 			return EError(c, err)
 		}
 
-		issue.StateId = newState.ID
+		now := &types.TargetDateTimeZ{Time: time.Now()}
+		wasStarted := oldIssue.State != nil && oldIssue.State.Group == "started"
+		switch newState.Group {
+		case "started":
+			if !wasStarted {
+				data["start_date"] = now
+			}
+		case "backlog", "unstarted":
+			if wasStarted {
+				data["start_date"] = nil
+			}
+		}
+
+		if !newState.IsClosed() {
+			data["completed_at"] = nil
+		} else if isClosing || oldIssue.CompletedAt == nil {
+			// У отменённых раньше задач даты нет: ставим при переводе в другой закрытый статус.
+			data["completed_at"] = now
+		}
 	}
 
 	prepareUUIDParams := func(in []interface{}) []interface{} {
@@ -1063,7 +1096,6 @@ func (s *Services) updateIssue(c echo.Context) error {
 		}
 	}
 
-	updateAll := projectMember.Role == types.AdminRole || issue.CreatedById == user.ID || unpinTask
 	// Исполнителю задачи доступны связи: родитель и блокировки.
 	// Гостю-исполнителю - нет: гость по чужим задачам read-only (мидлварь его сюда
 	// и так не пустит, проверка роли - страховка на случай смены правил мидлвари)
@@ -1302,6 +1334,12 @@ func (s *Services) updateIssue(c echo.Context) error {
 			return err
 		}
 
+		if worklog != nil {
+			if err := tx.Create(worklog).Error; err != nil {
+				return err
+			}
+		}
+
 		if err = tx.Where("issue_id = ?", issue.ID).Delete(&dao.IssueDescriptionLock{}).Error; err != nil && err != gorm.ErrRecordNotFound {
 			return err
 		}
@@ -1320,6 +1358,9 @@ func (s *Services) updateIssue(c echo.Context) error {
 
 	if err := s.snapshotTracker.TrackChanges(types.LayerIssue, oldSnapshot, newSnapshot, issue, user); err != nil {
 		return EError(c, err)
+	}
+	if worklog != nil {
+		s.trackWorklog(c, issue, user, nil, tracker.WorklogToSnapshot(worklog))
 	}
 	if statusChange {
 		// Изменение уже сохранено: after-хук его не отменяет, отказ — только в лог.

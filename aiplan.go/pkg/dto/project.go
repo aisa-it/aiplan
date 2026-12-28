@@ -41,6 +41,7 @@ type ProjectLight struct {
 	MemberPropertiesAllowed  bool   `json:"member_properties_allowed"`
 	AdminRulesEnforced       bool   `json:"admin_rules_enforced"`
 	TimeTrackingEnabled      bool   `json:"time_tracking_enabled"`
+	WorklogOnStateChange     string `json:"worklog_on_state_change" enums:"off,suggest,required"`
 	TotalMembers             int    `json:"total_members,omitempty"`
 	NameHighlighted          string `json:"name_highlighted,omitempty"`
 }

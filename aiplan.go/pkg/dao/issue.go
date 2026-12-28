@@ -460,7 +460,7 @@ func (Issue) FieldsAllowedForAllUpdate() []string {
 	return []string{"state_id", "completed_at", "updated_at", "updated_by_id"}
 }
 
-// FieldsAllowedForRelationsUpdate - список полей, доступных для обновления исполнителю задачи (связи родитель/ребёнок и оценка времени в дополнение к общим полям).
+// FieldsAllowedForRelationsUpdate - список полей, доступных для обновления исполнителю задачи (связи родитель/ребёнок, оценка времени и дата начала в дополнение к общим полям).
 //
 // Параметры:
 //   - Нет
@@ -468,7 +468,7 @@ func (Issue) FieldsAllowedForAllUpdate() []string {
 // Возвращает:
 //   - []string: список строк, представляющих имена полей, которые можно обновлять.
 func (issue Issue) FieldsAllowedForRelationsUpdate() []string {
-	return append(issue.FieldsAllowedForAllUpdate(), "parent_id", "sort_order", "estimate_time")
+	return append(issue.FieldsAllowedForAllUpdate(), "parent_id", "sort_order", "estimate_time", "start_date")
 }
 
 var issueRefRegexp = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*)-(\d+)$`)
