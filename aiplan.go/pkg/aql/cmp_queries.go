@@ -23,6 +23,10 @@ var cmpFieldsFunc = map[string]cmpFunc{
 	"description": textCmp(descriptionMatch),
 	"comment":     textCmp(commentMatch),
 	"text":        textCmp(textMatch),
+
+	"worklogdate":    worklogDateCmp,
+	"worklogcomment": worklogCommentCmp,
+	"timespent":      timeSpentCmp,
 }
 
 // cmpQuery — сравнение поля с одним значением; = EMPTY и != EMPTY проверяют поле на пустоту.

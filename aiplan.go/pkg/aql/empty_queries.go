@@ -27,20 +27,21 @@ var emptyFieldsFunc = map[string]emptyFunc{
 	"sprint":  relationEmpty(&dao.SprintIssue{}),
 	//"created":       nil,
 	//"updated":       nil,
-	"completed":     columnEmpty("issues.completed_at"),
-	"startdate":     columnEmpty("issues.start_date"),
-	"duedate":       columnEmpty("issues.target_date"),
-	"estimate":      nil,
-	"spent":         nil,
-	"remaining":     nil,
-	"worklogauthor": nil,
-	"worklogdate":   nil,
-	"worklogtime":   nil,
-	"article":       nil,
-	"links":         linksEmpty,
-	"blocks":        blockersEmpty("blocked_by_id", "block_id"),
-	"blockedby":     blockersEmpty("block_id", "blocked_by_id"),
-	"attachments":   relationEmpty(&dao.IssueAttachment{}),
+	"completed":      columnEmpty("issues.completed_at"),
+	"startdate":      columnEmpty("issues.start_date"),
+	"duedate":        columnEmpty("issues.target_date"),
+	"estimate":       nil,
+	"timespent":      columnIs("issues.worklog_sum", 0),
+	"remaining":      nil,
+	"worklogauthor":  columnEmpty("worklogs.id"),
+	"worklogdate":    columnEmpty("worklogs.id"),
+	"worklogcomment": columnIs("worklogs.comment", ""), // запись без комментария, а не задача без записей
+	"worklogtime":    nil,
+	"article":        nil,
+	"links":          linksEmpty,
+	"blocks":         blockersEmpty("blocked_by_id", "block_id"),
+	"blockedby":      blockersEmpty("block_id", "blocked_by_id"),
+	"attachments":    relationEmpty(&dao.IssueAttachment{}),
 	//"comment":       nil,
 }
 
@@ -53,11 +54,16 @@ func descriptionEmpty(v *Visitor, negate bool) *gorm.DB {
 }
 
 func columnEmpty(column string) emptyFunc {
+	return columnIs(column, nil)
+}
+
+// columnIs — пустым считается value.
+func columnIs(column string, value any) emptyFunc {
 	return func(v *Visitor, negate bool) *gorm.DB {
 		if negate {
-			return v.newQuery().Clauses(clause.Neq{Column: column, Value: nil})
+			return v.newQuery().Clauses(clause.Neq{Column: column, Value: value})
 		}
-		return v.newQuery().Clauses(clause.Eq{Column: column, Value: nil})
+		return v.newQuery().Clauses(clause.Eq{Column: column, Value: value})
 	}
 }
 

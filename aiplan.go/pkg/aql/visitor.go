@@ -41,7 +41,7 @@ func (v *Visitor) VisitQuery(ctx *parser.QueryContext) interface{} {
 
 	q := v.query.Session(&gorm.Session{})
 	if ctx.Expr() != nil {
-		q = q.Where(ctx.Expr().Accept(v))
+		q = q.Where(v.issueExpr(ctx.Expr()))
 	}
 	var terms clause.Expr
 	if len(v.searchTerms) > 0 {
@@ -73,7 +73,26 @@ func (v *Visitor) VisitQuery(ctx *parser.QueryContext) interface{} {
 // Expressions
 
 func (v *Visitor) VisitNotExpr(ctx *parser.NotExprContext) interface{} {
-	return v.newQuery().Not(ctx.Expr().Accept(v))
+	cond := v.not(v.issueExpr(ctx.Expr()))
+	// Условия по учёту времени в проектах без него ложны: отрицание нашло бы все их задачи.
+	if v.hasField(ctx.Expr(), timeTrackingFields, true) {
+		return v.timeTracked(cond)
+	}
+	return cond
+}
+
+// not отрицает условие целиком. gorm.Not отрицает AND со сравнениями почленно:
+// NOT (a AND b > 1) превращает в NOT a AND b <= 1.
+func (v *Visitor) not(cond *gorm.DB) *gorm.DB {
+	return v.newQuery().Where(notExpr{clause.And(v.newQuery().Statement.BuildCondition(cond)...)})
+}
+
+type notExpr struct{ cond clause.Expression }
+
+func (e notExpr) Build(builder clause.Builder) {
+	_, _ = builder.WriteString("NOT (")
+	e.cond.Build(builder)
+	_ = builder.WriteByte(')')
 }
 
 func (v *Visitor) VisitOrExpr(ctx *parser.OrExprContext) interface{} {
@@ -86,7 +105,11 @@ func (v *Visitor) VisitOrExpr(ctx *parser.OrExprContext) interface{} {
 
 func (v *Visitor) VisitClauseExpr(ctx *parser.ClauseExprContext) interface{} {
 	v.count(&v.exprCount, maxExprCount, ErrExprCountExceed, ctx)
-	return ctx.Clause().Accept(v).(*gorm.DB)
+	cond := ctx.Clause().Accept(v).(*gorm.DB)
+	if v.hasField(ctx, timeTrackingFields, false) {
+		return v.timeTracked(cond)
+	}
+	return cond
 }
 
 func (v *Visitor) VisitParenExpr(ctx *parser.ParenExprContext) interface{} {
@@ -240,6 +263,7 @@ func (v *Visitor) VisitValue(ctx *parser.ValueContext) interface{} {
 		if err != nil {
 			panic(at(err, ctx))
 		}
+		dur.raw = ctx.DURATION().GetText()
 		return dur
 	case ctx.NUMBER() != nil:
 		i, err := strconv.Atoi(ctx.NUMBER().GetText())

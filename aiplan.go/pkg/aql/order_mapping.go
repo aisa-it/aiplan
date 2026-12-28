@@ -26,6 +26,7 @@ var sortMap = map[string]sortFunc{
 	"completed": columnRename("completed_at"),
 	"startdate": columnRename("start_date"),
 	"duedate":   columnRename("target_date"),
+	"timespent": columnRename("worklog_sum"),
 }
 
 func (v *Visitor) parseSortOrder(orderBy string) (clause.OrderByColumn, error) {

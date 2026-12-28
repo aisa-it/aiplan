@@ -16,20 +16,29 @@ func textCmp(match func(v *Visitor, text string) *gorm.DB) cmpFunc {
 		if op != parser.AQLParserLIKE && op != parser.AQLParserNOT_LIKE {
 			return nil, ErrTextOperator
 		}
-		text, err := lowerStrings([]any{value})
+		text, err := likeText(value)
 		if err != nil {
 			return nil, err
 		}
-		if utf8.RuneCountInString(text[0]) < minLikeLen {
-			return nil, ErrLikeLength
-		}
-		cond := match(v, text[0])
+		cond := match(v, text)
 		if op == parser.AQLParserNOT_LIKE {
 			return v.newQuery().Not(cond), nil
 		}
-		v.searchTerms = append(v.searchTerms, dao.TokensQuery(text[0], prefixQuery(text[0])))
+		v.searchTerms = append(v.searchTerms, dao.TokensQuery(text, prefixQuery(text)))
 		return cond, nil
 	}
+}
+
+// likeText — значение для ~ и !~ в нижнем регистре.
+func likeText(value any) (string, error) {
+	text, err := lowerStrings([]any{value})
+	if err != nil {
+		return "", err
+	}
+	if utf8.RuneCountInString(text[0]) < minLikeLen {
+		return "", ErrLikeLength
+	}
+	return text[0], nil
 }
 
 // websearchSyntax — фраза в кавычках или -слово.

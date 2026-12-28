@@ -26,6 +26,9 @@ var monthsPerUnit = map[string]int{"y": 12, "г": 12, "мес": 1}
 type Duration struct {
 	Months int
 	Fixed  time.Duration
+
+	// raw — текст из запроса: у списанного времени день и неделя рабочие, его разбирают заново.
+	raw string
 }
 
 // AddTo сдвигает t: месяцы по календарю, затем точная часть.
@@ -35,6 +38,11 @@ func (d Duration) AddTo(t time.Time) time.Time {
 
 // Длительность или сдвиг даты: 2h 30m, 2ч30м, -7d, +1w 2d, -1M.
 func parseDuration(raw string) (Duration, error) {
+	return parseDurationUnits(raw, minutesPerUnit)
+}
+
+// parseDurationUnits — то же со своей длиной единиц, в минутах.
+func parseDurationUnits(raw string, units map[string]time.Duration) (Duration, error) {
 	s := strings.TrimSpace(raw)
 	neg := false
 	if rest, ok := strings.CutPrefix(s, "-"); ok {
@@ -54,7 +62,7 @@ func parseDuration(raw string) (Duration, error) {
 		}
 		rest = rest[len(m[0]):]
 
-		part, err := durationPartValue(m[1], m[2])
+		part, err := durationPartValue(m[1], m[2], units)
 		if err == nil && total.Fixed > math.MaxInt64-part.Fixed {
 			err = ErrDurationRange
 		}
@@ -71,14 +79,14 @@ func parseDuration(raw string) (Duration, error) {
 	return total, nil
 }
 
-func durationPartValue(num, unit string) (Duration, error) {
+func durationPartValue(num, unit string, units map[string]time.Duration) (Duration, error) {
 	if unit == "M" {
 		return calendarPart(num, 1)
 	}
 	if k, ok := monthsPerUnit[strings.ToLower(unit)]; ok {
 		return calendarPart(num, k)
 	}
-	k, ok := minutesPerUnit[strings.ToLower(unit)]
+	k, ok := units[strings.ToLower(unit)]
 	if !ok {
 		return Duration{}, fmt.Errorf("%w %q", ErrDurationUnit, unit)
 	}

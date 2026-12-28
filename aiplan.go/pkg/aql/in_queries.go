@@ -34,6 +34,8 @@ var inFieldsFunc = map[string]inFunc{
 	"author":   usersRefIn("issues.created_by_id"),
 	"assignee": usersRelationIn(&dao.IssueAssignee{}, "assignee_id"),
 	"watcher":  usersRelationIn(&dao.IssueWatcher{}, "watcher_id"),
+
+	"worklogauthor": usersRefIn("worklogs.user_id"),
 }
 
 // inQuery — EMPTY в значениях (nil) добавляет через OR условие «поле пустое».

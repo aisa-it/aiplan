@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/aql/parser"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
@@ -142,14 +141,11 @@ func propertyLike(v *Visitor, templates []dao.ProjectPropertyTemplate, value any
 	if len(templates) == 0 {
 		return nil, ErrLikeOperator
 	}
-	text, err := lowerStrings([]any{value})
+	text, err := likeText(value)
 	if err != nil {
 		return nil, err
 	}
-	if utf8.RuneCountInString(text[0]) < minLikeLen {
-		return nil, ErrLikeLength
-	}
-	return propertyHas(v, templates, "value ILIKE ?", utils.PrepareSearchRequest(text[0])), nil
+	return propertyHas(v, templates, "value ILIKE ?", utils.PrepareSearchRequest(text)), nil
 }
 
 func propertyCmpIn(v *Visitor, templates []dao.ProjectPropertyTemplate, values []any, cmp cmpFunc) (*gorm.DB, error) {

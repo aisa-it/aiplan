@@ -61,6 +61,9 @@ var (
 	ErrDurationRange    = Error{Code: "duration_range", Err: "duration out of range", Ru: "Слишком большая длительность"}
 	ErrDurationFraction = Error{Code: "duration_fraction", Err: "years and months must be whole", Ru: "Годы и месяцы указываются целым числом"}
 
+	ErrTimeSpent         = Error{Code: "time_spent", Err: "expected duration like 2h, 1d or 1w 2d", Ru: "Ожидается длительность, например 2h, 1d или 1w 2d"}
+	ErrTimeSpentOperator = Error{Code: "time_spent_operator", Err: "only =, !=, <, <=, >, >=, IN and NOT IN are supported for spent time", Ru: "Для списанного времени доступны только =, !=, <, <=, >, >=, IN и NOT IN"}
+
 	ErrFuncNotFound = Error{Code: "func_not_found", Err: "function not found", Ru: "Неизвестная функция"}
 	ErrListFunc     = Error{Code: "func_list", Err: "list function requires IN", Ru: "Функция возвращает список: используйте IN или NOT IN"}
 	ErrScalarFunc   = Error{Code: "func_scalar", Err: "scalar function after IN must be in parentheses", Ru: "Функция возвращает одно значение: используйте = или возьмите её в скобки"}
