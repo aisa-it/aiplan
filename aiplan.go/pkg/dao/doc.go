@@ -307,6 +307,10 @@ func (d *Doc) BeforeDelete(tx *gorm.DB) error {
 		return err
 	}
 
+	if err := tx.Where("doc_id = ?", d.ID).Delete(&DocProperty{}).Error; err != nil {
+		return err
+	}
+
 	if err := tx.Where("doc_id = ?", d.ID).Delete(&DocAccessRules{}).Error; err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/dao"
 	member_role "github.com/aisa-it/aiplan/aiplan.go/pkg/notifications/member-role"
 	"github.com/aisa-it/aiplan/aiplan.go/pkg/types"
+	actField "github.com/aisa-it/aiplan/aiplan.go/pkg/types/activities"
 	"github.com/gofrs/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -29,6 +30,10 @@ func (w *appChannel) ChannelType() types.NotifyChannel {
 }
 
 func (w *appChannel) NewDelivery(event *dao.ActivityEvent, userIds []uuid.UUID) Delivery {
+	// Смена кастомного поля документа видна в активности документа, уведомлением не рассылается
+	if event.Field == actField.DocProperty.Field {
+		return nil
+	}
 	if msg := formatWsActivity(event); msg != nil {
 		counts, err := GetUnreadNotificationCounts(w.db, userIds, batchSize)
 		if err != nil {

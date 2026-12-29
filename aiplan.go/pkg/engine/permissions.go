@@ -109,7 +109,7 @@ var (
 			ActionWorkspaceInvite, ActionWorkspaceIntegrationManage, ActionWorkspaceTokenManage,
 			ActionWorkspaceTokenView, ActionWorkspaceBackup, ActionWorkspaceBackupView,
 			ActionWorkspaceImport, ActionWorkspaceSelfSettings, ActionProjectCreate,
-			ActionWorkspaceTeamView, ActionWorkspaceTeamManage,
+			ActionWorkspaceTeamView, ActionWorkspaceTeamManage, ActionWorkspaceDocPropertyManage,
 		},
 		AreaSprint: {
 			ActionSprintList, ActionSprintView, ActionSprintCreate, ActionSprintUpdate, ActionSprintDelete,
@@ -124,6 +124,7 @@ var (
 			ActionDocCommentView, ActionDocCommentCreate, ActionDocCommentUpdate,
 			ActionDocCommentDelete, ActionDocCommentReact,
 			ActionDocAttachmentView, ActionDocAttachmentAdd, ActionDocAttachmentDel,
+			ActionDocPropertySet,
 		},
 		AreaForm: {
 			ActionFormView, ActionFormCreate, ActionFormUpdate, ActionFormDelete,

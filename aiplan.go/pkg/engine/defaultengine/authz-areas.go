@@ -43,7 +43,7 @@ var (
 		engine.ActionWorkspaceUpdate, engine.ActionWorkspaceDelete, engine.ActionWorkspaceInvite,
 		engine.ActionWorkspaceMemberManage, engine.ActionWorkspaceTokenManage,
 		engine.ActionWorkspaceIntegrationManage, engine.ActionWorkspaceBackup, engine.ActionWorkspaceBackupView,
-		engine.ActionWorkspaceImport, engine.ActionWorkspaceTeamManage,
+		engine.ActionWorkspaceImport, engine.ActionWorkspaceTeamManage, engine.ActionWorkspaceDocPropertyManage,
 		engine.ActionProjectCreate, engine.ActionProjectJoin,
 		engine.ActionSprintCreate, engine.ActionSprintFolderManage,
 	)
@@ -100,7 +100,7 @@ var (
 	)
 	docEdit = newActionSet(
 		engine.ActionDocCreate, engine.ActionDocUpdate, engine.ActionDocDelete, engine.ActionDocMove,
-		engine.ActionDocAttachmentAdd, engine.ActionDocAttachmentDel,
+		engine.ActionDocAttachmentAdd, engine.ActionDocAttachmentDel, engine.ActionDocPropertySet,
 	)
 )
 

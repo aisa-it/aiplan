@@ -155,6 +155,10 @@ const (
 	// ActionWorkspaceSelfSettings — личные настройки участника в пространстве:
 	// уведомления, избранное.
 	ActionWorkspaceSelfSettings Action = "workspace.self.settings"
+
+	// ActionWorkspaceDocPropertyManage — шаблоны кастомных полей документов
+	// пространства. Префикс workspace, а не doc: документа в запросе нет.
+	ActionWorkspaceDocPropertyManage Action = "workspace.doc_property.manage"
 )
 
 // Спринт.
@@ -198,6 +202,9 @@ const (
 	ActionDocAttachmentView Action = "doc.attachment.view"
 	ActionDocAttachmentAdd  Action = "doc.attachment.add"
 	ActionDocAttachmentDel  Action = "doc.attachment.delete"
+	// ActionDocPropertySet — значение кастомного поля документа. Отдельно от
+	// doc.update, чтобы движок мог разрешать правку полей независимо от текста.
+	ActionDocPropertySet Action = "doc.property.set"
 )
 
 // Форма.

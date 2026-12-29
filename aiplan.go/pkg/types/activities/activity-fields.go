@@ -123,6 +123,8 @@ var (
 	EstimateTime = FieldMapping{"estimate_time", "estimate_time"}
 	Url          = FieldMapping{"url", "url"}
 	DocSort      = FieldMapping{"doc_sort", "doc_sort"}
+	// DocProperty - значение кастомного поля документа; Old/NewIdentifier - id шаблона
+	DocProperty  = FieldMapping{"", "doc_property"}
 	Name         = FieldMapping{"name", "name"}
 	Template     = FieldMapping{"template", "template"}
 	Color        = FieldMapping{"color", "color"}

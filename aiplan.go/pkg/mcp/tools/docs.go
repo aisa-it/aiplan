@@ -93,9 +93,10 @@ var docsTools = []Tool{
 
 // GetDocsTools возвращает список MCP инструментов для работы с документами и их комментариями.
 func GetDocsTools(d Deps) []server.ServerTool {
-	allTools := make([]Tool, 0, len(docsTools)+len(docCommentsTools))
+	allTools := make([]Tool, 0, len(docsTools)+len(docCommentsTools)+len(docPropertyTools))
 	allTools = append(allTools, docsTools...)
 	allTools = append(allTools, docCommentsTools...)
+	allTools = append(allTools, docPropertyTools...)
 
 	result := make([]server.ServerTool, 0, len(allTools))
 	for _, t := range allTools {
