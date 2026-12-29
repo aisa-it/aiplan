@@ -213,6 +213,14 @@ func (workspace *Workspace) BeforeDelete(tx *gorm.DB) error {
 		}
 	}
 
+	// delete doc properties and templates
+	if err := tx.Where("workspace_id = ?", workspace.ID).Delete(&DocProperty{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("workspace_id = ?", workspace.ID).Delete(&WorkspaceDocPropertyTemplate{}).Error; err != nil {
+		return err
+	}
+
 	// delete projects
 	var runningIds []uuid.UUID
 	if err := tx.Model(&Project{}).Select("id").Unscoped().Where("id in (?)", deletingProjects.RunningDeletions()).Find(&runningIds).Error; err != nil {

@@ -87,6 +87,8 @@ const mcpInstructions = `MCP сервер для работы с системо�
 - get_doc — получение документа по UUID
 - create_doc — создание документа (workspace_id, title, content в HTML/TipTap, parent_doc_id, роли доступа, draft)
 - update_doc — обновление документа (title, content, draft)
+- get_doc_properties — кастомные поля документа (шаблоны общие на пространство; типы string, number, boolean)
+- set_doc_property — установка значения поля документа (право правки документа; null — сброс)
 
 ### Комментарии документов (AIDoc)
 - get_doc_comments — список комментариев документа с пагинацией

@@ -291,6 +291,10 @@ var (
 	ErrIssueRequiredPropertiesEmpty       = DefinedError{Code: 4525, StatusCode: http.StatusBadRequest, Err: "required properties are not filled: %s", RuErr: "Не заполнены обязательные поля: %s"}
 	ErrPropertyRolesInvalid               = DefinedError{Code: 4526, StatusCode: http.StatusBadRequest, Err: "invalid property access roles", RuErr: "Недопустимые роли доступа к полю"}
 	ErrPropertyUserNotMember              = DefinedError{Code: 4527, StatusCode: http.StatusBadRequest, Err: "user is not a member of the project", RuErr: "Пользователь не является участником проекта"}
+	ErrDocPropertyTypeInvalid             = DefinedError{Code: 4528, StatusCode: http.StatusBadRequest, Err: "invalid doc property type, allowed: string, number, boolean", RuErr: "Недопустимый тип поля документа, допустимы: string, number, boolean"}
+	ErrDocPropertyNameExists              = DefinedError{Code: 4529, StatusCode: http.StatusConflict, Err: "doc property with this name already exists", RuErr: "Поле документа с таким названием уже есть"}
+	ErrDocPropertyTypeImmutable           = DefinedError{Code: 4530, StatusCode: http.StatusBadRequest, Err: "doc property type cannot be changed", RuErr: "Тип поля документа нельзя изменить"}
+	ErrDocPropertyNameTooLong             = DefinedError{Code: 4531, StatusCode: http.StatusBadRequest, Err: "doc property name is too long", RuErr: "Слишком длинное название поля документа"}
 
 	// 5*** - validation and other errors
 	ErrInvalidEmail         = DefinedError{Code: 5001, StatusCode: http.StatusBadRequest, Err: "invalid email %s", RuErr: "Указан некорректный email %s"}

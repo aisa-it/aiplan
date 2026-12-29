@@ -123,19 +123,21 @@ var (
 	EstimatePoint = FieldMapping{"estimate_point", "estimate_point"}
 	Url           = FieldMapping{"url", "url"}
 	DocSort       = FieldMapping{"doc_sort", "doc_sort"}
-	Name          = FieldMapping{"name", "name"}
-	Template      = FieldMapping{"template", "template"}
-	Color         = FieldMapping{"color", "color"}
-	TargetDate    = FieldMapping{"target_date", "target_date"}
-	StartDate     = FieldMapping{"start_date", "start_date"}
-	CompletedAt   = FieldMapping{"completed_at", "completed_at"}
-	EndDate       = FieldMapping{"end_date", "end_date"}
-	Label         = FieldMapping{"labels_list", "label"}
-	AuthRequire   = FieldMapping{"auth_require", "auth_require"}
-	Fields        = FieldMapping{"fields", "fields"}
-	Group         = FieldMapping{"group", "group"}
-	Sprint        = FieldMapping{"sprint", "sprint"}
-	SprintFolder  = FieldMapping{"sprint_folder", "sprint_folder"}
+	// DocProperty - значение кастомного поля документа; Old/NewIdentifier - id шаблона
+	DocProperty  = FieldMapping{"", "doc_property"}
+	Name         = FieldMapping{"name", "name"}
+	Template     = FieldMapping{"template", "template"}
+	Color        = FieldMapping{"color", "color"}
+	TargetDate   = FieldMapping{"target_date", "target_date"}
+	StartDate    = FieldMapping{"start_date", "start_date"}
+	CompletedAt  = FieldMapping{"completed_at", "completed_at"}
+	EndDate      = FieldMapping{"end_date", "end_date"}
+	Label        = FieldMapping{"labels_list", "label"}
+	AuthRequire  = FieldMapping{"auth_require", "auth_require"}
+	Fields       = FieldMapping{"fields", "fields"}
+	Group        = FieldMapping{"group", "group"}
+	Sprint       = FieldMapping{"sprint", "sprint"}
+	SprintFolder = FieldMapping{"sprint_folder", "sprint_folder"}
 
 	Member = FieldMapping{"", "member"}
 

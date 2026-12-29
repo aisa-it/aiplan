@@ -95,3 +95,46 @@ type DocFavorites struct {
 	DocId uuid.UUID `json:"doc_id"`
 	Doc   *DocLight `json:"doc"`
 }
+
+// DocPropertyTemplate - шаблон кастомного поля документов пространства
+type DocPropertyTemplate struct {
+	Id          uuid.UUID `json:"id"`
+	WorkspaceId uuid.UUID `json:"workspace_id"`
+	Name        string    `json:"name"`
+	// Type - string, number или boolean
+	Type      string    `json:"type"`
+	SortOrder int       `json:"sort_order"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// DocProperty - кастомное поле документа: шаблон пространства и значение в документе.
+// Незаполненное поле отдаётся значением по умолчанию типа ("" / null / false)
+type DocProperty struct {
+	TemplateId uuid.UUID `json:"template_id"`
+	DocId      uuid.UUID `json:"doc_id"`
+	Name       string    `json:"name"`
+	Type       string    `json:"type"`
+	SortOrder  int       `json:"sort_order"`
+	Value      any       `json:"value"`
+}
+
+// CreateDocPropertyTemplateRequest - создание шаблона поля документов
+type CreateDocPropertyTemplateRequest struct {
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// UpdateDocPropertyTemplateRequest - изменение шаблона поля документов.
+// Type принимается только равным текущему: тип поля не меняется
+type UpdateDocPropertyTemplateRequest struct {
+	Name      *string `json:"name,omitempty" extensions:"x-nullable"`
+	Type      *string `json:"type,omitempty" extensions:"x-nullable"`
+	SortOrder *int    `json:"sort_order,omitempty" extensions:"x-nullable"`
+}
+
+// SetDocPropertyRequest - значение поля документа; null - сброс
+type SetDocPropertyRequest struct {
+	Value any `json:"value"`
+}
