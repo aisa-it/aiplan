@@ -110,7 +110,7 @@ func (s *Services) getRootDocList(c echo.Context) error {
 		Preload("Author").
 		Where("docs.workspace_id = ?", workspace.ID).
 		Where("docs.parent_doc_id IS NULL").
-		Order("seq_id ASC").
+		Order(dao.DocOrder).
 		Group("docs.id")
 
 	if workspaceMember.Role != types.AdminRole {
@@ -959,7 +959,7 @@ func buildGroupQuery(db *gorm.DB, workspaceID uuid.UUID, parent uuid.NullUUID) *
 	} else {
 		query = query.Where("parent_doc_id IS NULL")
 	}
-	return query.Order("seq_id ASC")
+	return query.Order(dao.DocOrder)
 }
 
 func docInsertAt(docs *[]dao.Doc, index int, doc dao.Doc) {
@@ -1061,7 +1061,7 @@ func (s *Services) getChildDocList(c echo.Context) error {
 		Preload("Author").
 		Where("docs.workspace_id = ?", workspace.ID).
 		Where("docs.parent_doc_id = ?", currentDoc.ID).
-		Order("seq_id ASC").
+		Order(dao.DocOrder).
 		Group("docs.id")
 
 	if workspaceMember.Role != types.AdminRole {

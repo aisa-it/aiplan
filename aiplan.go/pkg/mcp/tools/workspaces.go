@@ -223,7 +223,7 @@ func getWorkspaceDocs(ctx context.Context, d Deps, user *dao.User, request mcp.C
 	}
 
 	var docs []dao.Doc
-	if err := query.Order("seq_id ASC").Offset(offset).Limit(limit).Find(&docs).Error; err != nil {
+	if err := query.Order(dao.DocOrder).Offset(offset).Limit(limit).Find(&docs).Error; err != nil {
 		return mcp.NewToolResultError("ошибка при получении документов"), nil
 	}
 

@@ -23,6 +23,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// DocOrder — порядок документов среди соседей. seq_id задаётся переносом и у
+// новых документов равен нулю, поэтому дальше по названию; id — чтобы порядок
+// был стабильным и совпадал между списком и перенумерацией в moveDoc.
+const DocOrder = "docs.seq_id ASC, docs.title ASC, docs.id ASC"
+
 type Doc struct {
 	ID uuid.UUID `gorm:"column:id;primaryKey;type:uuid" json:"id"`
 
