@@ -8,13 +8,13 @@
 package server
 
 import (
-	"crypto/md5"
 	"encoding/hex"
+	"hash/crc32"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 
@@ -85,47 +85,74 @@ func (s *Services) DictionariesMiddleware(next echo.HandlerFunc) echo.HandlerFun
 	}
 }
 
-func NewSPACacheMiddleware(config middleware.StaticConfig) func(echo.HandlerFunc) echo.HandlerFunc {
-	formatRegexp := regexp.MustCompile(`\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)`)
+// NewSPACacheMiddleware расставляет кеширование статики фронта. Навсегда кешируются
+// только файлы с хэшем сборки в имени; HTML, сервис-воркер и манифест браузер обязан
+// перепроверять, иначе после обновления клиенты остаются на старой сборке.
+func NewSPACacheMiddleware(config middleware.StaticConfig) echo.MiddlewareFunc {
+	assetRegexp := regexp.MustCompile(`\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$`)
+	// Имена без хэша, содержимое которых меняется от сборки к сборке.
+	unhashed := map[string]struct{}{"/sw.js": struct{}{}, "/manifest.json": struct{}{}}
 
-	indexHasher := md5.New()
-
-	indexF, err := config.Filesystem.Open(filepath.Join(config.Root, "index.html"))
-	if err != nil {
-		slog.Error("Open SPA index file, cache disabled", "err", err)
-	} else {
-		if _, err := io.Copy(indexHasher, indexF); err != nil {
-			slog.Error("Read SPA index file, cache disabled", "err", err)
-			indexHasher = nil
+	exists := func(name string) bool {
+		f, err := config.Filesystem.Open(path.Join(config.Root, name))
+		if err != nil {
+			return false
 		}
+		f.Close()
+		return true
 	}
-	indexF.Close()
 
-	indexHash := ""
-	if indexHasher != nil {
-		indexHash = hex.EncodeToString(indexHasher.Sum(nil))
+	indexETag := ""
+	if f, err := config.Filesystem.Open(path.Join(config.Root, "index.html")); err != nil {
+		slog.Error("Open SPA index file, ETag disabled", "err", err)
+	} else {
+		h := crc32.NewIEEE()
+		if _, err := io.Copy(h, f); err != nil {
+			slog.Error("Read SPA index file, ETag disabled", "err", err)
+		} else {
+			indexETag = `"` + hex.EncodeToString(h.Sum(nil)) + `"`
+		}
+		f.Close()
 	}
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			// Assets
-			if formatRegexp.MatchString(c.Request().URL.Path) {
-				c.Response().Header().Set(echo.HeaderCacheControl, "public, max-age=31536000, immutable")
+			if config.Skipper != nil && config.Skipper(c) {
 				return next(c)
 			}
 
-			// Index file
-			if indexHash != "" && strings.Contains(c.Request().URL.Path, "index.html") {
-				c.Response().Header().Set(echo.HeaderCacheControl, "no-cache")
+			// AddTrailingSlash дописывает слеш ко всем путям, в том числе к файлам.
+			p := strings.TrimSuffix(c.Request().URL.Path, "/")
+			header := c.Response().Header()
 
-				reqHash := c.Request().Header.Get("If-None-Match")
-				if reqHash != indexHash {
-					c.Response().Header().Set("ETag", indexHash)
-					return next(c)
-				}
-				return c.NoContent(http.StatusNotModified)
+			if _, ok := unhashed[p]; ok {
+				header.Set(echo.HeaderCacheControl, "no-cache")
+				return next(c)
 			}
 
+			if assetRegexp.MatchString(p) {
+				if exists(p) {
+					header.Set(echo.HeaderCacheControl, "public, max-age=31536000, immutable")
+					return next(c)
+				}
+				// Чанк старой сборки: без 404 static отдал бы index.html,
+				// и браузер получил бы HTML вместо скрипта.
+				if strings.HasPrefix(p, "/assets/") {
+					return echo.ErrNotFound
+				}
+			}
+
+			header.Set(echo.HeaderCacheControl, "no-cache")
+
+			// Всё, чего нет среди файлов, static отдаёт как index.html.
+			isIndex := p == "" || p == "/index.html" || !exists(p)
+			if !isIndex || indexETag == "" {
+				return next(c)
+			}
+			header.Set("ETag", indexETag)
+			if c.Request().Header.Get("If-None-Match") == indexETag {
+				return c.NoContent(http.StatusNotModified)
+			}
 			return next(c)
 		}
 	}
